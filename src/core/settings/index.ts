@@ -72,7 +72,11 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 export function applySettingsPatch(current: Settings, patch: unknown): Result<Settings> {
   if (!isPlainObject(patch)) return { ok: false, errors: ['(root): patch must be an object'] };
   // Spreading an own "__proto__" key would set the prototype instead of a key.
-  if (Object.hasOwn(patch, '__proto__')) return { ok: false, errors: ['(root): Unrecognized key: "__proto__"'] };
+  for (const [path, obj] of [['(root)', patch], ['minScore', patch.minScore], ['area', patch.area]] as const) {
+    if (isPlainObject(obj) && Object.hasOwn(obj, '__proto__')) {
+      return { ok: false, errors: [`${path}: Unrecognized key: "__proto__"`] };
+    }
+  }
   const merged: Record<string, unknown> = { ...current, ...patch };
   if ('minScore' in patch) {
     merged.minScore = isPlainObject(patch.minScore)

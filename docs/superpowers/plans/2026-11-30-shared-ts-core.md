@@ -289,7 +289,7 @@ persons, bags = inArea split by cls
      if personRunStart is null or t − lastPersonT > gap → personRunStart = t
      lastPersonT = t
    frozen = phase ∈ {recording, deciding} or (lastPersonT ≠ null and t − lastPersonT ≤ gap)
-   if not frozen: snapshot = pruneTracks(updateTracks(snapshot, bags), t, SNAPSHOT_FORGET_MS)
+   if not frozen: snapshot = pruneTracks(updateTracks(snapshot, bags, maxGapMs = gap), t, SNAPSHOT_FORGET_MS)
    if phase ∈ {recording, deciding}: candidates = updateTracks(candidates, bags not matchesAny(snapshot), maxGapMs = gap)   # a track unseen > gap restarts firstSeen
 2. Timers
    confirmed = persons non-empty and t − personRunStart ≥ personConfirmMs
@@ -297,14 +297,15 @@ persons, bags = inArea split by cls
               candidates = []; phase = recording
    tail:      if confirmed → finishClip(keep, 'new_bag') + startClip(false); clipStart = t; phase = recording
               else if t ≥ min(tailEnd, clipStart + maxClipLengthMs) → finishClip(keep, 'new_bag'); phase = idle
-   recording: if t − clipStart ≥ maxClipLengthMs → finishClip(keep, 'max_length'); then if no person in frame and t − lastPersonT > gap → phase = idle (amended), else startClip(false); clipStart = t
+   recording: if t − clipStart ≥ maxClipLengthMs → finishClip(keep, 'max_length'); then if no person in frame and t − lastPersonT > TRACK_GAP_MS → phase = idle (amended), else startClip(false); clipStart = t
               (snapshot and candidates carry over)
-              else if no person in this frame and t − lastPersonT ≥ personExitMs → phase = deciding, and evaluate deciding in this same frame
-   deciding:  present = candidates with t − lastSeen ≤ gap
+              else if no person in this frame and t − lastPersonT ≥ personExitMs → phase = deciding (decideStart = t), and evaluate deciding in this same frame
+   deciding:  present = candidates with t − lastSeen ≤ gap and lastSeen > lastPersonT   # seen after everyone left
               if any present has lastSeen − firstSeen ≥ bagStableMs → snapshot += present; candidates = [];
                  tailEnd = t + tailMs; phase = tail
               else if no candidate seen for ≥ bagStableMs (or none) → finishClip(discard, 'no_new_bag'); candidates = []; phase = idle
-              else wait   (the cap is not checked in deciding; it lasts at most ≈ bagStableMs)
+              else if t − decideStart ≥ 2 × bagStableMs → keep candidates seen within bagStableMs (as above: snapshot, tail)   # bounds deciding
+              else wait   (the cap is not checked in deciding; it lasts at most 2 × bagStableMs)
 ```
 
 - [x] **Step 1: Write the failing tests.** All of them use `SETTINGS` and `timeline(30000, …)` unless stated otherwise. `S(t, pre)` is shorthand for `{type:'startClip', t, includePreRoll: pre}`, and `F(t, keep, reason)` for a `finishClip`.

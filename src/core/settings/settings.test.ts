@@ -56,3 +56,9 @@ test('__proto__ key in a patch is reported by name', () => {
   expect(r.ok).toBe(false);
   expect(!r.ok && r.errors.join('\n')).toContain('__proto__');
 });
+
+test('nested __proto__ key in a patch is reported by name', () => {
+  const r = applySettingsPatch(DEFAULT_SETTINGS, JSON.parse('{"minScore":{"__proto__":{"x":1}}}'));
+  expect(r.ok).toBe(false);
+  expect(!r.ok && r.errors.join('\n')).toContain('__proto__');
+});

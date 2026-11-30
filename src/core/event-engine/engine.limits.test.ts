@@ -58,6 +58,26 @@ test('stopEngine keeps an open clip', () => {
 test('stopEngine when idle does nothing', () => expect(stopEngine(createEngineState(), 0).commands).toEqual([]));
 
 describe('review fixes', () => {
+  test('intermittent new bag cannot hold deciding open: kept after 2 × bagStableMs', () => {
+    const r = run(
+      timeline(60000, (t) => [...when(between(t, 0, 4800), PERSON), ...when(t >= 5600 && t % 1400 === 0, BAG)]),
+    );
+    expect(r.commands).toEqual([S(1000, true), F(15800, true, 'new_bag')]);
+  });
+
+  test('bag carried away at 1 fps is not kept as new', () => {
+    const r = run(timeline(30000, (t) => (between(t, 0, 6000) ? [PERSON, BAG] : []), 1000));
+    expect(r.commands).toEqual([S(1000, true), F(8000, false, 'no_new_bag')]);
+  });
+
+  test('cap after everyone left, across a slow frame, opens no empty clip', () => {
+    const r = run(
+      timeline(30000, (t) => (between(t, 10000, 10800) ? null : when(between(t, 0, 9600), PERSON))),
+      { ...SETTINGS, maxClipLengthMs: 20000 },
+    );
+    expect(r.commands).toEqual([S(1000, true), F(11000, true, 'max_length')]);
+  });
+
   test('cap hit after everyone left keeps the clip without opening an empty one', () => {
     const r = run(timeline(30000, (t) => when(between(t, 0, 9800), PERSON)), { ...SETTINGS, maxClipLengthMs: 20000 });
     expect(r.commands).toEqual([S(1000, true), F(11000, true, 'max_length')]);

@@ -18,6 +18,8 @@ const ROW = 6; // x1, y1, x2, y2, score, classId
  * Decode a YOLO26 end-to-end output (ONNX exported with `nms=False`,
  * shape [1, rows, 6], boxes in letterboxed input pixels) into normalised
  * frame detections.
+ * @throws RangeError when `output` holds fewer than `rows × 6` values (a
+ *   model/manifest mismatch). Per-frame callers should catch it.
  */
 export function decodeYolo26(
   output: Float32Array,

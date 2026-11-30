@@ -15,6 +15,7 @@ export function createEngineState(): EngineState {
     candidates: [],
     clipStart: null,
     tailEnd: null,
+    decideStart: null,
   };
 }
 
@@ -88,7 +89,7 @@ export function stepEngine(prev: EngineState, frame: DetectionFrame, settings: S
       if (s.phase === 'recording') {
         if (t - s.clipStart! >= settings.maxClipLengthMs) {
           finish(true, 'max_length');
-          if (persons.length === 0 && t - s.lastPersonT! > gap) {
+          if (persons.length === 0 && t - s.lastPersonT! > TRACK_GAP_MS) {
             // Everyone already left: no back-to-back clip with nobody in it.
             s.candidates = [];
             s.clipStart = null;
@@ -101,6 +102,7 @@ export function stepEngine(prev: EngineState, frame: DetectionFrame, settings: S
         }
         if (persons.length > 0 || t - s.lastPersonT! < settings.personExitMs) break;
         s.phase = 'deciding';
+        s.decideStart = t;
       }
       decide(s, t, gap, settings, finish);
       break;
@@ -115,19 +117,29 @@ function decide(
   settings: Settings,
   finish: (keep: boolean, reason: 'no_new_bag') => void,
 ): void {
-  const present = s.candidates.filter((c) => t - c.lastSeen <= gap);
+  // Only bags seen after everyone left count as left behind (not carried away).
+  const present = s.candidates.filter((c) => t - c.lastSeen <= gap && c.lastSeen > s.lastPersonT!);
   const lastBagSeen = Math.max(-Infinity, ...s.candidates.map((c) => c.lastSeen));
-  if (present.some((c) => c.lastSeen - c.firstSeen >= settings.bagStableMs)) {
-    s.snapshot = [...s.snapshot, ...present];
+  const keep = (bags: typeof present) => {
+    s.snapshot = [...s.snapshot, ...bags];
     s.candidates = [];
     s.tailEnd = t + settings.tailMs;
+    s.decideStart = null;
     s.phase = 'tail';
+  };
+  if (present.some((c) => c.lastSeen - c.firstSeen >= settings.bagStableMs)) {
+    keep(present);
   } else if (t - lastBagSeen >= settings.bagStableMs) {
     // No new bag seen for bagStableMs: a short detector miss doesn't discard.
+    s.decideStart = null;
     finish(false, 'no_new_bag');
     s.candidates = [];
     s.clipStart = null;
     s.phase = 'idle';
+  } else if (t - s.decideStart! >= 2 * settings.bagStableMs) {
+    // A new bag seen on and off but never steadily: bound deciding and keep
+    // (missing a depositor is worse than an extra clip).
+    keep(s.candidates.filter((c) => t - c.lastSeen < settings.bagStableMs));
   }
 }
 

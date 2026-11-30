@@ -21,6 +21,8 @@ export type EngineState = {
   /** Clip start time, pre-roll included. */
   clipStart: number | null;
   tailEnd: number | null;
+  /** When the current decision started (bounds how long deciding may last). */
+  decideStart: number | null;
 };
 
 export type StepResult = { state: EngineState; commands: EngineCommand[] };

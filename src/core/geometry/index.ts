@@ -22,7 +22,10 @@ export function anchorPoint(b: Box): Point {
   return { x: (b.x1 + b.x2) / 2, y: b.y2 };
 }
 
-/** Scale a pixel box to 0-1 and clamp to the frame. */
+/**
+ * Scale a pixel box to 0-1 and clamp to the frame.
+ * @throws RangeError when width or height is not a positive finite number.
+ */
 export function normalizeBox(pixelBox: Box, width: number, height: number): Box {
   if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) {
     throw new RangeError(`invalid frame size ${width}×${height}`);
