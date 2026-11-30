@@ -1,0 +1,25 @@
+# Unmask — Feature map
+
+Statuses: **to do** · **on going** · **pending** (blocked or waiting on a decision/spike) · **done**.
+Keep this file up to date whenever a feature changes status. Details live in
+[`../architecture.md`](../architecture.md) and the plans in [`../superpowers/plans/`](../superpowers/plans/).
+
+Plans: **core** = `2026-11-30-shared-ts-core.md` · **native** = `2026-11-30-native-pipeline.md` ·
+**web** = `2026-11-30-dashboard-web.md` · **ml** = `2026-11-30-ml-pipeline.md`.
+
+| Feature | Description | Plan | Status |
+|---|---|---|---|
+| Geometry helpers | Point-in-rectangle, IoU and box normalisation, all in 0–1 coordinates. | core T1 | done |
+| Settings | Every tunable value (timings, clip length, pre-roll, area, thresholds) with defaults and validation. | core T2 | done |
+| Detection decoding (web) | Turns the browser model's raw output into person / trash-bag boxes. | core T3 | done |
+| Event engine | Decides when to start recording, and whether to keep the clip (a new bag was left) or drop it. | core T4–T6, native T12 | core done; native T12 to do |
+| Detection area | A rectangle where events count. Whole image by default; a smaller one can be dragged with the mouse in the dashboard. | core T1–T2, web T5 | core done; web T5 to do |
+| Device spikes (S1–S4) | Checks on the Samsung A50: camera streams, inference speed, background running, pre-roll cost. | native T1–T6 | to do |
+| Camera + recording pipeline | The phone films the street, and records video and sound, with optional pre-roll. | native T7, T8, T11 | to do |
+| On-device detection | Runs the YOLO26 model on the live camera feed. | native T9, T11 | to do |
+| Pre-roll | Keeps the last ~10 s in memory so a clip starts before the person arrives. Kept only if spike S4 shows it is affordable. | native T5–T7 | pending |
+| LAN dashboard | Web page served by the phone: live view, area, settings, recordings. | native T10, T13; web T1–T5, T10 | to do |
+| Recordings | List, download and delete the clips that were kept. Oldest are deleted when storage runs low. | native T8, T10; web T4 | to do |
+| Web test mode | Runs the full detection pipeline in a PC browser from a webcam or a video file. | web T6–T9 | to do |
+| Model training | Fine-tunes YOLO26n on public trash-bag and overhead-people datasets, then exports it for Android and the web. | ml T1–T8 | to do |
+| Notifications | Alerts when a clip is kept. | — | to do (later) |
