@@ -1,6 +1,6 @@
 # Unmask — Architecture
 
-Status: **validated** · Date: 2026-11-29 (validated 2026-11-30)
+Status: **validated** · Date: 2026-11-29 (validated 2026-11-30; revised 2026-11-30 after version and API checks)
 
 ## 1. Intent
 
@@ -145,23 +145,47 @@ Scaffolded with `create-expo-module --local`. Responsibilities:
 - **ClipWriter:** MediaMuxer → MP4 with a video track and an audio track, timestamps
   aligned on the first video keyframe, in app-private storage (`files/clips/`). It writes to a
   temp file and renames it on keep, or deletes it on discard.
-- **Inference:** LiteRT 2.4.x `CompiledModel` running YOLO26n (NMS-free, LiteRT/.tflite
-  export, input 320 or 416, FP16 or INT8, all to be decided by benchmark). It is throttled
-  to a target rate (default 5 inferences/s) and uses GPU with CPU fallback. Postprocessing
-  (confidence threshold, scaling boxes back to the frame) is done in Kotlin. Because the
-  model is NMS-free, no NMS step is needed.
+- **Inference:** LiteRT 2.4.1 `CompiledModel` running YOLO26n. The export is `.tflite`
+  with an **NCHW** float32 RGB 0–1 input, and input size 320 or 416.
+  - **Variants:** FP32, `w8a32` (dynamic INT8) or static INT8. There is no separate FP16
+    LiteRT export. All of these are decided by the S2 benchmark.
+  - **Throttling:** it runs at a target rate (default 5 inferences/s), on GPU with CPU
+    fallback.
+  - **Postprocessing** (confidence threshold, scaling boxes back to the frame) is done in
+    Kotlin and handles **both output layouts**. Ultralytics documents that LiteRT INT8 and
+    `w8a16` fall back to the raw one-to-many head.
+    - `end2end` `(1, N, 6)`: NMS-free, no NMS step.
+    - `raw` `(1, 4+nc, anchors)`: class-wise NMS.
+  - **Layout detection:** the layout is read from the model manifest written by `ml/`.
 - **Preview frames:** the latest YUV frame is compressed to JPEG at a low rate (about
   2–5 fps) only while a dashboard client is connected.
-- **HTTP server:** Ktor server CIO 3.x on port 8080 *(builder call)*. It serves the
-  dashboard's static files from the APK assets, plus the API in §6.3.
-  (NanoHTTPD was rejected: last release 2016.)
+- **HTTP server:** Ktor server CIO **3.3.3** on port 8080 *(builder call)*.
+  - It is pinned to 3.3.x because Ktor 3.6 is built with Kotlin 2.3, while the RN 0.88
+    toolchain is Kotlin 2.2.0.
+  - It serves the dashboard's static files from the APK assets through a small custom
+    route, because Ktor's `staticResources` reads the classpath, not Android assets. It
+    also serves the API in §6.3.
+  - CORS allows any origin (LAN only).
+  - NanoHTTPD was rejected: last release 2016.
 - **Foreground service** (`foregroundServiceType="camera|microphone"`) plus a wake lock, so
-  monitoring continues with the screen off or dimmed. Configured with a config plugin, not
-  by editing `android/`.
-- **JS bridge (Expo Modules API):** functions `start()`, `stop()`, `startClip(includePreRoll)`
-  (false for a clip that follows the previous one directly, so footage isn't duplicated),
-  `finishClip(keep)`, `setSettings()`; events `onDetections`, `onStatus`,
-  `onSettingsChanged`.
+  monitoring continues with the screen off or dimmed. Its permissions and `<service>` are
+  declared in the **module's own `AndroidManifest.xml`**, which is merged at build time.
+  There is no config plugin, and `android/` is never edited.
+- **JS bridge (Expo Modules API):** the full list is in plan
+  `docs/superpowers/plans/2026-11-30-native-pipeline.md` Task 11.
+  - Functions: `requestPermissions()`, `start()`, `stop()`, `startClip(includePreRoll)`
+    (false for a clip that follows the previous one directly, so footage isn't
+    duplicated), `finishClip(keep, reason)`, `getSettingsJson()`,
+    `applySettingsJson(json)`, `resolveSettingsRequest(id, json)`,
+    `reportEnginePhase(phase, t)` and `getStatusJson()`.
+  - Events: `onDetections`, `onStatus`, `onSettingsRequest`.
+- **Settings flow:** `PUT /api/settings` is forwarded to JS as `onSettingsRequest`.
+  1. JS validates it with the shared Zod schema and answers with
+     `resolveSettingsRequest`.
+  2. Native then persists the result (SharedPreferences) and applies it.
+  3. If JS hasn't answered within 2 s, the PUT gets a 503.
+
+  This keeps a single validator.
 
 ### 6.2 Shared TypeScript core (`src/core/`, no React, no platform APIs)
 
@@ -170,7 +194,12 @@ Scaffolded with `create-expo-module --local`. Responsibilities:
   independent of resolution).
 - `settings/`: a schema (Zod) with defaults and validation. Used by the app, the
   dashboard and the native side via JSON.
-- `detection/`: the `Detection` type and YOLO output decoding for the web/ONNX path.
+- `detection/`: the `Detection` type and YOLO output decoding for the web/ONNX path. ONNX
+  is exported with `nms=False`, which gives `(1, 300, 6)` rows of `x1, y1, x2, y2, score,
+  class` in input pixels.
+- `api/`: TypeScript types for the JSON contract in §6.3.1.
+- The engine uses **no JS timers**. It only advances on detection frames, so throttled
+  background timers can't stall it.
 
 **Open risk:** on Android the EventEngine runs in the RN JS runtime. If Android suspends JS
 while the app is in the background, events would be missed. Mitigations, in order: keep
@@ -192,8 +221,11 @@ verified in Spike S3.
 | GET | `/stream.mjpeg` | Live preview (MJPEG) |
 | WS | `/ws` | Live detections + engine state (for drawing overlays client-side) |
 
+Also: `GET /api/clips/:id/thumbnail.jpg`. The exact JSON shapes go in §6.3.1, which plan 2
+Task 6 adds after the spikes.
+
 Storage guard *(builder call)*: when free space drops below 1 GB, the oldest clips are
-deleted first, and the dashboard shows a warning.
+deleted first, and the dashboard shows a warning. A clip being written is never deleted.
 
 ### 6.4 Dashboard + web test mode (one Expo web bundle)
 
@@ -203,29 +235,51 @@ deleted first, and the dashboard shows a warning.
 - A `CameraBackend` interface hides where the data comes from:
   - `RemotePhoneBackend`: the dashboard served by the phone (`/api`, `/ws`,
     `/stream.mjpeg`).
-  - `BrowserBackend`: test mode. getUserMedia or a video file → onnxruntime-web (WebGPU
-    with WASM fallback) running the `.onnx` export of the same model → the same
-    EventEngine → MediaRecorder (video + audio) for clips (pre-roll via a canvas-capture ring buffer, or
-    none).
+  - `BrowserBackend`: test mode. The pipeline:
+    1. getUserMedia or a video file.
+    2. onnxruntime-web 1.31.1, loaded as a UMD script from `public/ort/` rather than
+       bundled by Metro, with WebGPU and WASM fallback. It runs the `.onnx` export of the
+       same model.
+    3. The same EventEngine.
+    4. MediaRecorder (video + audio) for clips.
+
+    Pre-roll uses two or three staggered MediaRecorders, which gives between `preRoll`
+    and 2×`preRoll` of footage before the trigger. Test-mode clips are kept in memory.
 - Screens: Live (video + area editor: drag a rectangle over the image with the mouse, whole image by default + detection
   overlay), Settings, Recordings (list + download + delete).
 - On the phone itself, the RN screens are minimal: monitoring status, dashboard URL/IP,
-  start/stop.
+  start/stop, keep-awake and an optional dimmed screen.
+- Settings and Recordings are universal RN components. Live and the area editor are web-only
+  (`.web.tsx`, re-exported from `src/app` per Expo Router's platform-extension rule).
 
 ### 6.5 ML pipeline (`ml/`, Python, uv-managed)
 
-- Ultralytics (version pinned) with a YOLO26n base.
-- Classes: `person`, `trash_bag`.
-- Data (licences checked per dataset in the feature doc):
-  - Trash bags: Roboflow Universe garbage-bag sets (e.g. "garbarge-bag", 1,725 images,
-    CC BY 4.0).
-  - People seen from above: VisDrone2019-DET `pedestrian` + `people` merged into `person`
-    (licence not stated officially; personal use); MOT17/MOT20 high-angle sequences
-    (MOT17-04, MOT20-03; CC BY-NC-SA 3.0); a COCO `person` subset to avoid forgetting.
-  - A curation script that filters for high-angle views and remaps labels.
-- Training fits within 4 GB VRAM (small batch, imgsz 416/640, AMP).
-- Export: `format="litert"` (→ `.tflite`, Android) and `format="onnx"` (web), FP16 and
-  INT8 variants, with evaluation (mAP per class) on a held-out high-angle split.
+- **Stack:** Python 3.12, Ultralytics 8.4.222 (AGPL-3.0, personal use), and PyTorch
+  2.14.1+cu130. `litert-torch` needs torch < 2.15, and the dev GPU driver supports CUDA
+  13.0. The base model is YOLO26n.
+- **Classes:** `0 = person`, `1 = trash_bag`, everywhere.
+- **Data:** licences are recorded per dataset in `ml/DATASETS.md`.
+  - **Trash bags:**
+    - Roboflow Universe garbage-bag sets, chosen by the user. They need a free account and
+      API key, because the pages can't be fetched automatically. Licence is checked on
+      each page.
+    - Open Images V7 "Plastic bag": annotations CC BY 4.0, images CC BY 2.0, via
+      FiftyOne. Reviewed by eye, because shopping bags aren't bin bags.
+  - **People seen from above:**
+    - VisDrone2019-DET `pedestrian` + `people` merged into `person`. There's no licence
+      file in the repo, so it's recorded as academic/personal use. Boxes under 16 px at
+      train size are dropped.
+    - MOT17-04 and MOT20-03, both "elevated viewpoint", CC BY-NC-SA 3.0, with a temporal
+      train/test split.
+    - A COCO `person` subset via FiftyOne, to avoid forgetting.
+  - A curation script remaps labels, dedupes, and builds a held-out high-angle test split.
+- **Training** fits within 4 GB VRAM: imgsz 416, AutoBatch at a 0.7 memory fraction, AMP.
+- **Export:**
+  - ONNX FP32 with `nms=False` for the web.
+  - LiteRT FP32, `w8a32` and static INT8 at 320 and 416 for Android.
+  - Each file's real input/output shapes and layout are recorded in `manifest.json`, and a
+    parity test checks the exports against the `.pt`.
+  - Evaluation: mAP per class on the held-out high-angle split.
 - Known risk: a gap between public data and the real window viewpoint. A later upgrade is
   to fine-tune on own footage, which the app itself will be collecting.
 
@@ -242,9 +296,18 @@ deleted first, and the dashboard shows a warning.
 
 ## 8. Spikes before committing (on the A50)
 
+Implementation plans: `docs/superpowers/plans/2026-11-30-*.md`. Global order:
+1. ML plan Tasks 1–2: the export probe with pretrained weights.
+2. The shared TS core.
+3. The native pipeline, which includes these spikes.
+4. The dashboard + web test mode.
+
+The rest of the ML plan runs in parallel. Each spike's results go in
+`docs/spikes/S<n>.md`, with the pass rule given in the plan.
+
 - **S1 Camera:** the A50's hardware level; PRIV + YUV bind succeeds; encoder surface works
   at 720p.
-- **S2 Inference:** YOLO26n at 320/416, FP16 vs INT8, GPU vs CPU; ms per inference and
+- **S2 Inference:** YOLO26n at 320/416, LiteRT FP32 vs w8a32 vs INT8 (probe exports of the pretrained model), GPU vs CPU; ms per inference and
   sustained temperature.
 - **S3 Background:** whether JS events keep arriving with the screen off under the
   foreground service.

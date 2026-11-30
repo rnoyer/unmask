@@ -12,7 +12,7 @@
 
 **Spec:** `docs/architecture.md` (§5 event, §6.2 shared core, §7 testing).
 
-**Plan sequence (this is plan 1 of 4):** 1. Shared TS core (this plan) · 2. Device spikes S1–S4 + `unmask-pipeline` native module · 3. Dashboard + web test mode · 4. ML pipeline (`ml/`). Plan 4 can start in parallel at any time.
+**Plan sequence (this is plan 1 of 4):** 1. Shared TS core (this plan) · 2. Device spikes + native module (`2026-11-30-native-pipeline.md`) · 3. Dashboard + web test mode (`2026-11-30-dashboard-web.md`) · 4. ML pipeline (`2026-11-30-ml-pipeline.md`). Global order: plan 4 Tasks 1–2 (export probe) → this plan → plan 2 → plan 3. The rest of plan 4 runs in parallel.
 
 ## Global Constraints
 
@@ -180,7 +180,7 @@ Cross-field rule: `maxClipLengthMs > (preRollEnabled ? preRollMs : 0) + personCo
   ): Detection[];
   ```
 
-Assumed output layout: the NMS-free end-to-end export gives `[1, rows, 6]`, where each row is `[x1, y1, x2, y2, score, classId]` in letterboxed input pixels. Plan 4's export-sanity test must confirm this. If the layout differs, only this file changes.
+Output layout (Ultralytics ONNX docs, verified 2026-11-30): the ONNX model **must be exported with `nms=False`**. The default `nms=None` gives the raw `(1, 4+nc, anchors)` head instead. With `nms=False` the output is `[1, rows, 6]` (rows = `max_det`, default 300). Each row is `[x1, y1, x2, y2, score, classId]` in letterboxed input pixels, and every row is a candidate, so filter by score. The model input is NCHW float32 RGB 0–1 (plan 3 preprocessing). Plan 4 Task 2's manifest records the real shape of each exported file. The web path only uses `layout: "end2end"` ONNX files.
 `scale = min(inputSize/frameW, inputSize/frameH)`, `padX = (inputSize − frameW·scale)/2`, `padY = (inputSize − frameH·scale)/2`. To unmap: `(x − padX)/scale`, then `normalizeBox` (which clamps). Drop a row when its `classId` is not in `CLASS_NAMES`, when `score < minScore[cls]`, or when the box has zero area after clamping.
 
 - [ ] **Step 1: Write the failing tests** (frame 640×480, inputSize 320, so scale 0.5, padX 0, padY 40):
