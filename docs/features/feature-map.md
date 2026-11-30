@@ -21,5 +21,5 @@ Plans: **core** = `2026-11-30-shared-ts-core.md` · **native** = `2026-11-30-nat
 | LAN dashboard | Web page served by the phone: live view, area, settings, recordings. | native T10, T13; web T1–T5, T10 | to do |
 | Recordings | List, download and delete the clips that were kept. Oldest are deleted when storage runs low. | native T8, T10; web T4 | to do |
 | Web test mode | Runs the full detection pipeline in a PC browser from a webcam or a video file. | web T6–T9 | to do |
-| Model training | Fine-tunes YOLO26n on public trash-bag and overhead-people datasets, then exports it for Android and the web. | ml T1–T8 | to do |
+| Model training | Fine-tunes YOLO26n on public trash-bag and overhead-people datasets, then exports it for Android and the web. | ml T1–T8 | on going: T1–T2 done (Python project; export probe in `ml/EXPORTS.md` — all LiteRT exports are `raw`, ONNX is `end2end`); T3–T8 to do |
 | Notifications | Alerts when a clip is kept. | — | to do (later) |
