@@ -44,3 +44,16 @@ example
 
 # superpowers SDD scratch
 .superpowers/
+
+# ML pipeline (ml/): data, runs and exports stay local; only manifests are committed
+ml/.venv/
+ml/.pytest_cache/
+ml/.ruff_cache/
+__pycache__/
+ml/data/
+ml/runs/
+ml/exports/**
+!ml/exports/*/
+!ml/exports/*/manifest.json
+ml/.env
+*.pt

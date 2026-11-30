@@ -1,0 +1,58 @@
+[project]
+name = "unmask-ml"
+version = "0.1.0"
+description = "Unmask ML pipeline: person + trash_bag detector training and export"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "onnx==1.23.2",
+    "onnxruntime==1.32.0",
+    "onnxslim==0.1.99",
+    "roboflow==1.7.4",
+    "torch==2.14.1+cu130",
+    "torchvision==0.29.1+cu130",
+    "ultralytics==8.4.222",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.24,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+torchvision = { index = "pytorch-cu130" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: needs GPU, network or exported files"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["data", "runs", "exports"]
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+# fiftyone 1.22.1 needs typing-extensions>=4.14; litert-torch 0.10.0 pulls xdsl==0.28.0,
+# which caps it <4.13. They cannot share an environment, so each lives in its own group.
+# Default env (uv run) = export; dataset fetching uses: uv run --no-group export --group data
+default-groups = ["dev", "export"]
+conflicts = [[{ group = "export" }, { group = "data" }]]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+export = [
+    "litert-torch==0.10.0",
+]
+data = [
+    "fiftyone==1.22.1",
+]
