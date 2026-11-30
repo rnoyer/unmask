@@ -1,0 +1,58 @@
+import type { Detection } from '../types';
+import { createEngineState, stepEngine, stopEngine } from './engine';
+import { BAG, PERSON, SETTINGS, between, run, timeline } from './testing/script';
+import type { EngineCommand, FinishReason } from './types';
+
+const S = (t: number, pre: boolean): EngineCommand => ({ type: 'startClip', t, includePreRoll: pre });
+const F = (t: number, keep: boolean, reason: FinishReason): EngineCommand => ({ type: 'finishClip', t, keep, reason });
+const when = (cond: boolean, d: Detection) => (cond ? [d] : []);
+const leavesBag = (t: number) => [...when(between(t, 0, 4800), PERSON), ...when(between(t, 3000, 30000), BAG)];
+
+test('lingering person hits the cap → keep, next clip starts without pre-roll', () => {
+  const r = run(timeline(80000, (t) => when(between(t, 0, 69800), PERSON)));
+  expect(r.commands).toEqual([S(1000, true), F(51000, true, 'max_length'), S(51000, false), F(71800, false, 'no_new_bag')]);
+});
+
+test('cap without pre-roll counts from startClip', () => {
+  const r = run(timeline(80000, (t) => when(between(t, 0, 69800), PERSON)), { ...SETTINGS, preRollEnabled: false });
+  expect(r.commands).toEqual([S(1000, false), F(61000, true, 'max_length'), S(61000, false), F(71800, false, 'no_new_bag')]);
+});
+
+test('cap cuts the tail short', () => {
+  const r = run(timeline(30000, leavesBag), { ...SETTINGS, maxClipLengthMs: 20000 });
+  expect(r.commands).toEqual([S(1000, true), F(11000, true, 'new_bag')]);
+});
+
+test('person arriving during the tail ends the clip and starts a new one', () => {
+  const r = run(timeline(30000, (t) => [...leavesBag(t), ...when(between(t, 8000, 9800), PERSON)]));
+  expect(r.commands).toEqual([S(1000, true), F(9000, true, 'new_bag'), S(9000, false), F(11800, false, 'no_new_bag')]);
+});
+
+test('stale or duplicate frame is ignored', () => {
+  const { state } = run(timeline(2000, () => [PERSON]));
+  for (const t of [state.lastT!, 1500]) {
+    const r = stepEngine(state, { t, detections: [] }, SETTINGS);
+    expect(r.commands).toEqual([]);
+    expect(r.state).toEqual(state);
+  }
+});
+
+test('inference stall with person still present keeps recording', () => {
+  const r = run(
+    timeline(30000, (t) => {
+      if (between(t, 3200, 19800)) return null;
+      return when(between(t, 0, 3000) || between(t, 20000, 24800), PERSON);
+    }),
+  );
+  expect(r.commands).toEqual([S(1000, true), F(26800, false, 'no_new_bag')]);
+  expect(r.phaseAt(20000)).toBe('recording');
+});
+
+test('stopEngine keeps an open clip', () => {
+  const { state } = run(timeline(3000, () => [PERSON]));
+  const r = stopEngine(state, 3000);
+  expect(r.commands).toEqual([F(3000, true, 'stopped')]);
+  expect(r.state.phase).toBe('idle');
+});
+
+test('stopEngine when idle does nothing', () => expect(stopEngine(createEngineState(), 0).commands).toEqual([]));

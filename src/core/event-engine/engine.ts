@@ -119,3 +119,15 @@ function decide(
     s.phase = 'idle';
   }
 }
+
+/**
+ * Stop monitoring. An open clip is kept (never lose the depositor), then the
+ * engine resets.
+ */
+export function stopEngine(state: EngineState, t: number): StepResult {
+  if (state.phase === 'idle') return { state: createEngineState(), commands: [] };
+  return {
+    state: createEngineState(),
+    commands: [{ type: 'finishClip', t, keep: true, reason: 'stopped' }],
+  };
+}
