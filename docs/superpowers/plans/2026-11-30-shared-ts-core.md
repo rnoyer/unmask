@@ -59,9 +59,9 @@
   ```
 - Produces (`src/core/geometry`): `pointInBox(p: Point, area: Box): boolean` (edges inclusive), `iou(a: Box, b: Box): number`, `anchorPoint(b: Box): Point`, `normalizeBox(pixelBox: Box, width: number, height: number): Box`
 
-- [ ] **Step 1: Install Jest tooling.** Run `npx expo install jest-expo jest @types/jest -- --save-dev`, then configure the preset and the `test` script as the SDK 58 doc says.
-- [ ] **Step 2: Add the core import ban.** Run `npx expo lint` once so it generates the config. Then add a flat-config block for `files: ['src/core/**']` with `no-restricted-imports` patterns `react`, `react-native`, `react-native-*`, `expo`, `expo-*`, `@expo/*`.
-- [ ] **Step 3: Write the failing tests** in `geometry.test.ts`:
+- [x] **Step 1: Install Jest tooling.** Run `npx expo install jest-expo jest @types/jest -- --save-dev`, then configure the preset and the `test` script as the SDK 58 doc says.
+- [x] **Step 2: Add the core import ban.** Run `npx expo lint` once so it generates the config. Then add a flat-config block for `files: ['src/core/**']` with `no-restricted-imports` patterns `react`, `react-native`, `react-native-*`, `expo`, `expo-*`, `@expo/*`.
+- [x] **Step 3: Write the failing tests** in `geometry.test.ts`:
   ```ts
   const area = b(.2,.2,.8,.8);
   test('point inside area', () => expect(pointInBox({x:0.5,y:0.5}, area)).toBe(true));
@@ -79,10 +79,10 @@
     expect(normalizeBox(b(-10,0,320,480), 640, 480)).toEqual(b(0,0,.5,1)));
   ```
   (`b` is a local helper `(x1,y1,x2,y2) => ({x1,y1,x2,y2})`.)
-- [ ] **Step 4: Run** `npx jest src/core/geometry`. Expected: FAIL, because the module does not exist yet.
-- [ ] **Step 5: Implement** `src/core/types.ts` and `src/core/geometry/index.ts`. `pointInBox` uses inclusive comparisons on all four edges.
-- [ ] **Step 6: Run** `npx jest src/core/geometry && npx expo lint && npx tsc --noEmit`. Expected: all PASS, with no lint errors.
-- [ ] **Step 7: Commit** with `git add package.json package-lock.json eslint.config.js src/core && git commit -m "feat(core): jest tooling, shared types, geometry"`
+- [x] **Step 4: Run** `npx jest src/core/geometry`. Expected: FAIL, because the module does not exist yet.
+- [x] **Step 5: Implement** `src/core/types.ts` and `src/core/geometry/index.ts`. `pointInBox` uses inclusive comparisons on all four edges.
+- [x] **Step 6: Run** `npx jest src/core/geometry && npx expo lint && npx tsc --noEmit`. Expected: all PASS, with no lint errors.
+- [x] **Step 7: Commit** with `git add package.json package-lock.json eslint.config.js src/core && git commit -m "feat(core): jest tooling, shared types, geometry"`
 
 ---
 

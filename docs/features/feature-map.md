@@ -6,7 +6,7 @@ Keep this file up to date whenever a feature changes status. Details live in
 
 | Feature | Description | Status |
 |---|---|---|
-| Geometry helpers | Point-in-rectangle, IoU and box normalisation, all in 0–1 coordinates. | on going |
+| Geometry helpers | Point-in-rectangle, IoU and box normalisation, all in 0–1 coordinates. | done |
 | Settings | Every tunable value (timings, clip length, pre-roll, area, thresholds) with defaults and validation. | to do |
 | Detection decoding (web) | Turns the browser model's raw output into person / trash-bag boxes. | to do |
 | Event engine | Decides when to start recording, and whether to keep the clip (a new bag was left) or drop it. | to do |
