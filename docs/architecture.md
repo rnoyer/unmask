@@ -156,7 +156,9 @@ Scaffolded with `create-expo-module --local`. Responsibilities:
     `w8a16` fall back to the raw one-to-many head. The export probe (`ml/EXPORTS.md`) found
     that with Ultralytics 8.4.222 **every** LiteRT variant, FP32 and `w8a32` included, is
     `raw`: the end-to-end head needs `nms=False`, which the LiteRT exporter does not accept.
-    Android therefore takes the `raw` path with NMS unless that changes.
+    Android therefore takes the `raw` path with NMS unless that changes. Those raw LiteRT
+    outputs are also **normalised 0–1** (ONNX `end2end` is in input pixels); the manifest's
+    measured `box_units` field says which, per file.
     - `end2end` `(1, N, 6)`: NMS-free, no NMS step.
     - `raw` `(1, 4+nc, anchors)`: class-wise NMS.
   - **Layout detection:** the layout is read from the model manifest written by `ml/`.

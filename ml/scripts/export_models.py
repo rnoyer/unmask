@@ -19,7 +19,9 @@ from ultralytics import YOLO
 
 from unmask_ml.exports import (
     ExportEntry,
+    check_head_matches_names,
     classify_layout,
+    measure_box_units,
     read_manifest,
     read_onnx_shapes,
     read_tflite_shapes,
@@ -66,15 +68,20 @@ def export_one(weights: str, v: Variant, imgsz: int, calib: str, out_dir: Path, 
 
     read = read_onnx_shapes if v.format == "onnx" else read_tflite_shapes
     in_shape, out_shape = read(dest)
+    fmt = "onnx" if v.format == "onnx" else "litert"
+    layout = classify_layout(tuple(out_shape))
+    names = {int(k): str(n) for k, n in model.names.items()}
+    check_head_matches_names(out_shape, layout, names)
     return ExportEntry(
         file=name,
-        format="onnx" if v.format == "onnx" else "litert",
+        format=fmt,
         imgsz=imgsz,
         quantize=v.label,
         input_shape=in_shape,
         output_shape=out_shape,
-        layout=classify_layout(tuple(out_shape)),
-        names={int(k): str(n) for k, n in model.names.items()},
+        layout=layout,
+        box_units=measure_box_units(dest, fmt, layout, in_shape),
+        names=names,
         sha256=sha256_file(dest),
     )
 

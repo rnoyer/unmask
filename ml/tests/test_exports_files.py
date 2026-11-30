@@ -34,3 +34,28 @@ def test_probe_detects_person(entry):
         float(c) for c, k in zip(result.boxes.conf, result.boxes.cls, strict=True) if int(k) == 0
     ]
     assert persons and max(persons) >= 0.5, f"{entry.file}: person confs {persons}"
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("entry", _probe_entries(), ids=lambda e: e.file)
+def test_probe_box_units_match_raw_output(entry):
+    """Decoders read the file directly, not through YOLO(); check the recorded units that way."""
+    import numpy as np
+    from PIL import Image
+    from ultralytics.utils import ASSETS
+
+    from unmask_ml.exports import run_onnx, run_tflite
+
+    img = Image.open(ASSETS / "bus.jpg").convert("RGB").resize((entry.imgsz, entry.imgsz))
+    x = (np.asarray(img, dtype=np.float32) / 255).transpose(2, 0, 1)[None].copy()
+    y = (run_onnx if entry.format == "onnx" else run_tflite)(PROBE / entry.file, x)[0]
+    if entry.layout == "raw":
+        best = y[:, y[4:].max(axis=0).argmax()]  # most confident anchor
+        coords, score = best[:4], best[4:].max()
+    else:
+        coords, score = y[0, :4], y[0, 4]
+    assert score >= 0.5
+    if entry.box_units == "normalized":
+        assert coords.max() <= 1.5, f"{entry.file}: {coords}"
+    else:
+        assert coords.max() > 1.5 * 4, f"{entry.file}: {coords}"

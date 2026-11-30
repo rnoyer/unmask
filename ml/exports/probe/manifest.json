@@ -17,6 +17,7 @@
         2100
       ],
       "layout": "raw",
+      "box_units": "normalized",
       "names": {
         "0": "person",
         "1": "bicycle",
@@ -99,7 +100,7 @@
         "78": "hair drier",
         "79": "toothbrush"
       },
-      "sha256": "6fae0b88007ee5e5884b22b554dfbaa1d6a554aa727b73e2b937c92580076251"
+      "sha256": "fc3565fa7eb5028736c9c4380c85e5f7053b7bfcfbd89193aa0eeeb152693c88"
     },
     {
       "file": "probe-320-w8a32.tflite",
@@ -118,6 +119,7 @@
         2100
       ],
       "layout": "raw",
+      "box_units": "normalized",
       "names": {
         "0": "person",
         "1": "bicycle",
@@ -200,7 +202,7 @@
         "78": "hair drier",
         "79": "toothbrush"
       },
-      "sha256": "cc274485b6ebcc986469c390c55dadd0a0b6fb2193c8e1678d61f80a215ada71"
+      "sha256": "7bf536ff868bbdaea949c2634699d1d571a0ea2cd43fe2aca8132aca3db2a36d"
     },
     {
       "file": "probe-320.onnx",
@@ -219,6 +221,7 @@
         6
       ],
       "layout": "end2end",
+      "box_units": "pixels",
       "names": {
         "0": "person",
         "1": "bicycle",
@@ -301,7 +304,7 @@
         "78": "hair drier",
         "79": "toothbrush"
       },
-      "sha256": "db8e6b4f8ff1741b9ccb860a0ccad8ad71f81c7d0c427e7e130faeae93320035"
+      "sha256": "8748616f57c915280a36cdbe312d90681163fdaee0e4b89fded5e61e7acd7e51"
     },
     {
       "file": "probe-320.tflite",
@@ -320,6 +323,7 @@
         2100
       ],
       "layout": "raw",
+      "box_units": "normalized",
       "names": {
         "0": "person",
         "1": "bicycle",
@@ -402,7 +406,7 @@
         "78": "hair drier",
         "79": "toothbrush"
       },
-      "sha256": "72c6ac8b8513f14a9f7881d320aea7a16f4c4b7cc790450da70130f1f0bb2cef"
+      "sha256": "cbfe71a6115a1172579838fb463dc970e242a7ba524ab48653565cb51757e990"
     },
     {
       "file": "probe-416-int8.tflite",
@@ -421,6 +425,7 @@
         3549
       ],
       "layout": "raw",
+      "box_units": "normalized",
       "names": {
         "0": "person",
         "1": "bicycle",
@@ -503,7 +508,7 @@
         "78": "hair drier",
         "79": "toothbrush"
       },
-      "sha256": "cb6e2f3667a5d678ca57c57f7889d582287a5833be999ccaa902486089407ab3"
+      "sha256": "e5e98afe62ac57842f8bc30b0a8a7624506037eb9e271b865fc999c3d9645aad"
     },
     {
       "file": "probe-416-w8a32.tflite",
@@ -522,6 +527,7 @@
         3549
       ],
       "layout": "raw",
+      "box_units": "normalized",
       "names": {
         "0": "person",
         "1": "bicycle",
@@ -604,7 +610,7 @@
         "78": "hair drier",
         "79": "toothbrush"
       },
-      "sha256": "8c1a063cf160423c3f0335f57a9da53ce06f95973c7f7551544cca087034af0e"
+      "sha256": "65ad81fc45b57939597e33a716badd0fd7d9cc568689fe7447e9fbcdfbb25225"
     },
     {
       "file": "probe-416.onnx",
@@ -623,6 +629,7 @@
         6
       ],
       "layout": "end2end",
+      "box_units": "pixels",
       "names": {
         "0": "person",
         "1": "bicycle",
@@ -705,7 +712,7 @@
         "78": "hair drier",
         "79": "toothbrush"
       },
-      "sha256": "df623448e009fa42471054b3f54da4916352562e08189e46a3de7060e8f59ac0"
+      "sha256": "bad4264ebf58f34ae63a57d20d93de1a94c3f1510dbc72155b208c69eda46ac7"
     },
     {
       "file": "probe-416.tflite",
@@ -724,6 +731,7 @@
         3549
       ],
       "layout": "raw",
+      "box_units": "normalized",
       "names": {
         "0": "person",
         "1": "bicycle",
@@ -806,7 +814,7 @@
         "78": "hair drier",
         "79": "toothbrush"
       },
-      "sha256": "1646330228f7f064621bdb682fdf8c2e4db53a50994ff28e252fd3c815a6254d"
+      "sha256": "d56fa3d56dd3e4eb0c26b97f8d6566c40ee6ec3fc02a385fa57110b5533c0434"
     }
   ]
 }
