@@ -58,6 +58,21 @@ test('stopEngine keeps an open clip', () => {
 test('stopEngine when idle does nothing', () => expect(stopEngine(createEngineState(), 0).commands).toEqual([]));
 
 describe('review fixes', () => {
+  test('cap hit after everyone left keeps the clip without opening an empty one', () => {
+    const r = run(timeline(30000, (t) => when(between(t, 0, 9800), PERSON)), { ...SETTINGS, maxClipLengthMs: 20000 });
+    expect(r.commands).toEqual([S(1000, true), F(11000, true, 'max_length')]);
+    expect(r.phaseAt(11000)).toBe('idle');
+  });
+
+  test('NaN or infinite timestamp is ignored', () => {
+    const { state } = run(timeline(2000, () => [PERSON]));
+    for (const t of [NaN, Infinity]) {
+      const r = stepEngine(state, { t, detections: [] }, SETTINGS);
+      expect(r.commands).toEqual([]);
+      expect(r.state).toBe(state);
+    }
+  });
+
   test('frames slower than 1 s apart still confirm a person', () => {
     const r = run(timeline(6600, () => [PERSON], 1100));
     expect(r.commands[0]).toEqual(S(1100, true));

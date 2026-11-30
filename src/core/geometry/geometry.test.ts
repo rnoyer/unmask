@@ -10,6 +10,14 @@ test('point on the area edge is inside', () => {
   expect(pointInBox({ x: 0.8, y: 0.5 }, area)).toBe(true);
   expect(pointInBox({ x: 0.5, y: 1 }, b(0, 0, 1, 1))).toBe(true);
 });
+test('point on the left and top edges is inside', () => {
+  expect(pointInBox({ x: 0.2, y: 0.5 }, area)).toBe(true);
+  expect(pointInBox({ x: 0.5, y: 0.2 }, area)).toBe(true);
+});
+test('normalizeBox rejects a zero or invalid frame size', () => {
+  expect(() => normalizeBox(b(0, 0, 10, 10), 0, 480)).toThrow(RangeError);
+  expect(() => normalizeBox(b(0, 0, 10, 10), 640, NaN)).toThrow(RangeError);
+});
 test('iou identical = 1', () => expect(iou(b(0, 0, 0.2, 0.2), b(0, 0, 0.2, 0.2))).toBe(1));
 test('iou disjoint = 0', () => expect(iou(b(0, 0, 0.1, 0.1), b(0.5, 0.5, 0.6, 0.6))).toBe(0));
 test('iou partial', () =>

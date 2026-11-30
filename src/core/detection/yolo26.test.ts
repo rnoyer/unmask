@@ -28,3 +28,6 @@ test('clamps boxes leaking into padding', () => {
 
 test('drops box entirely inside padding', () =>
   expect(decodeYolo26(new Float32Array([10, 0, 50, 30, 0.9, 0]), 1, opts)).toEqual([]));
+
+test('output shorter than rows × 6 throws', () =>
+  expect(() => decodeYolo26(new Float32Array([80, 140, 160, 200, 0.9, 1]), 2, opts)).toThrow(RangeError));

@@ -22,12 +22,14 @@ export const settingsSchema = z
     inferenceRate: z.number().int().min(1).max(15),
   })
   .superRefine((s, ctx) => {
-    const floor = (s.preRollEnabled ? s.preRollMs : 0) + s.personConfirmMs;
+    // A normal visit (confirm, leave, decide) must fit inside the cap, so the
+    // cap never fires before the decision. Clips may still overrun it slightly.
+    const floor = (s.preRollEnabled ? s.preRollMs : 0) + s.personConfirmMs + s.personExitMs + s.bagStableMs;
     if (s.maxClipLengthMs <= floor) {
       ctx.addIssue({
         code: 'custom',
         path: ['maxClipLengthMs'],
-        message: `must be greater than pre-roll + personConfirm (${floor} ms)`,
+        message: `must be greater than pre-roll + personConfirm + personExit + bagStable (${floor} ms)`,
       });
     }
   });
@@ -69,6 +71,8 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
  */
 export function applySettingsPatch(current: Settings, patch: unknown): Result<Settings> {
   if (!isPlainObject(patch)) return { ok: false, errors: ['(root): patch must be an object'] };
+  // Spreading an own "__proto__" key would set the prototype instead of a key.
+  if (Object.hasOwn(patch, '__proto__')) return { ok: false, errors: ['(root): Unrecognized key: "__proto__"'] };
   const merged: Record<string, unknown> = { ...current, ...patch };
   if ('minScore' in patch) {
     merged.minScore = isPlainObject(patch.minScore)

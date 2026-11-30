@@ -15,7 +15,7 @@ module.exports = defineConfig([
         {
           patterns: [
             {
-              group: ['react', 'react-native', 'react-native-*', 'expo', 'expo-*', '@expo/*'],
+              group: ['react', 'react/*', 'react-dom', 'react-dom/*', 'react-native', 'react-native-*', 'expo', 'expo-*', '@expo/*'],
               message: 'src/core must stay platform-free: no react, react-native or expo imports.',
             },
           ],

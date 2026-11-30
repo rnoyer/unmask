@@ -24,6 +24,9 @@ export function anchorPoint(b: Box): Point {
 
 /** Scale a pixel box to 0-1 and clamp to the frame. */
 export function normalizeBox(pixelBox: Box, width: number, height: number): Box {
+  if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) {
+    throw new RangeError(`invalid frame size ${width}×${height}`);
+  }
   return {
     x1: clamp01(pixelBox.x1 / width),
     y1: clamp01(pixelBox.y1 / height),

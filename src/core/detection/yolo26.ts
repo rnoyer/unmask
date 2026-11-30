@@ -24,6 +24,9 @@ export function decodeYolo26(
   rows: number,
   opts: { frameWidth: number; frameHeight: number; inputSize: number; minScore: Record<DetectionClass, number> },
 ): Detection[] {
+  if (output.length < rows * ROW) {
+    throw new RangeError(`output has ${output.length} values, expected at least ${rows * ROW} (${rows} rows × ${ROW})`);
+  }
   const { scale, padX, padY } = computeLetterbox(opts.frameWidth, opts.frameHeight, opts.inputSize);
   const out: Detection[] = [];
   for (let r = 0; r < rows; r++) {

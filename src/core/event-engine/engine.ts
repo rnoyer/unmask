@@ -25,7 +25,7 @@ export function createEngineState(): EngineState {
  */
 export function stepEngine(prev: EngineState, frame: DetectionFrame, settings: Settings): StepResult {
   const { t } = frame;
-  if (prev.lastT !== null && t <= prev.lastT) return { state: prev, commands: [] };
+  if (!Number.isFinite(t) || (prev.lastT !== null && t <= prev.lastT)) return { state: prev, commands: [] };
 
   const s: EngineState = { ...prev, lastT: t };
   const commands: EngineCommand[] = [];
@@ -88,8 +88,15 @@ export function stepEngine(prev: EngineState, frame: DetectionFrame, settings: S
       if (s.phase === 'recording') {
         if (t - s.clipStart! >= settings.maxClipLengthMs) {
           finish(true, 'max_length');
-          start(false);
-          s.clipStart = t;
+          if (persons.length === 0 && t - s.lastPersonT! > gap) {
+            // Everyone already left: no back-to-back clip with nobody in it.
+            s.candidates = [];
+            s.clipStart = null;
+            s.phase = 'idle';
+          } else {
+            start(false);
+            s.clipStart = t;
+          }
           break;
         }
         if (persons.length > 0 || t - s.lastPersonT! < settings.personExitMs) break;

@@ -120,7 +120,7 @@ Schema: strict objects, unknown keys rejected. All `*Ms` values are integers.
 | `minScore` | `{ person: 0–1, trash_bag: 0–1 }` | `{ person: 0.5, trash_bag: 0.4 }` |
 | `inferenceRate` | integer 1–15 | 5 |
 
-Cross-field rule: `maxClipLengthMs > (preRollEnabled ? preRollMs : 0) + personConfirmMs`. Without it, the cap would fire on the very frame a clip starts.
+Cross-field rule (amended after review): `maxClipLengthMs > (preRollEnabled ? preRollMs : 0) + personConfirmMs + personExitMs + bagStableMs`, so a normal visit is decided before the cap. Clips may still overrun the cap slightly (decision/tail); that is accepted.
 
 `applySettingsPatch`: `patch` must be a plain object. It is shallow-merged onto `current`, except `minScore`, which is merged one level deep. `area` is replaced as a whole, not merged. The merged result is then validated with `parseSettings`.
 
@@ -280,7 +280,7 @@ Output layout (Ultralytics ONNX docs, verified 2026-11-30): the ONNX model **mus
 
 **Per-frame algorithm.** The order matters. The tests below were computed with it.
 ```
-if lastT !== null and t <= lastT → return { state (unchanged), commands: [] }
+if t is not finite, or lastT !== null and t <= lastT → return { state (unchanged), commands: [] }
 inArea = detections with pointInBox(anchorPoint(box), settings.area)
 gap = max(TRACK_GAP_MS, GAP_FRAMES (2.5) × (t − lastT))   # (amended after review) slow/throttled frames don't break runs
 persons, bags = inArea split by cls
@@ -297,7 +297,7 @@ persons, bags = inArea split by cls
               candidates = []; phase = recording
    tail:      if confirmed → finishClip(keep, 'new_bag') + startClip(false); clipStart = t; phase = recording
               else if t ≥ min(tailEnd, clipStart + maxClipLengthMs) → finishClip(keep, 'new_bag'); phase = idle
-   recording: if t − clipStart ≥ maxClipLengthMs → finishClip(keep, 'max_length') + startClip(false); clipStart = t
+   recording: if t − clipStart ≥ maxClipLengthMs → finishClip(keep, 'max_length'); then if no person in frame and t − lastPersonT > gap → phase = idle (amended), else startClip(false); clipStart = t
               (snapshot and candidates carry over)
               else if no person in this frame and t − lastPersonT ≥ personExitMs → phase = deciding, and evaluate deciding in this same frame
    deciding:  present = candidates with t − lastSeen ≤ gap

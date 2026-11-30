@@ -31,6 +31,9 @@ test.each([
   [{ area: { x1: 0, y1: 0, x2: 1 } }, 'area'], // missing y2
   [{ tailMS: 5000 }, 'tailMS'], // unknown key (typo)
   [{ maxClipLengthMs: 10000, preRollMs: 10000 }, 'maxClipLengthMs'],
+  // a normal visit's decision must fit in the cap: pre-roll + confirm + exit + bagStable
+  [{ maxClipLengthMs: 15000, bagStableMs: 30000 }, 'maxClipLengthMs'],
+  [{ maxClipLengthMs: 15000 }, 'maxClipLengthMs'], // 10000 + 1000 + 2000 + 2000 = 15000
 ])('patch %j is rejected, error mentions %s', (patch, path) => {
   const r = applySettingsPatch(DEFAULT_SETTINGS, patch);
   expect(r.ok).toBe(false);
@@ -43,4 +46,13 @@ test('rejected patch leaves current untouched', () => {
   const current = structuredClone(DEFAULT_SETTINGS);
   applySettingsPatch(current, { tailMs: -5 });
   expect(current).toEqual(DEFAULT_SETTINGS);
+});
+
+test('cap just above pre-roll + confirm + exit + bagStable is accepted', () =>
+  expect(applySettingsPatch(DEFAULT_SETTINGS, { maxClipLengthMs: 15001 }).ok).toBe(true));
+
+test('__proto__ key in a patch is reported by name', () => {
+  const r = applySettingsPatch(DEFAULT_SETTINGS, JSON.parse('{"__proto__":{"x":1}}'));
+  expect(r.ok).toBe(false);
+  expect(!r.ok && r.errors.join('\n')).toContain('__proto__');
 });
