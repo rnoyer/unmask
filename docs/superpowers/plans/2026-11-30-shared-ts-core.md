@@ -304,7 +304,7 @@ persons, bags = inArea split by cls
               if any present has lastSeen − firstSeen ≥ bagStableMs → snapshot += present; candidates = [];
                  tailEnd = t + tailMs; phase = tail
               else if no candidate seen for ≥ bagStableMs (or none) → finishClip(discard, 'no_new_bag'); candidates = []; phase = idle
-              else if t − decideStart ≥ 2 × bagStableMs → keep candidates seen within bagStableMs (as above: snapshot, tail)   # bounds deciding
+              else if t − decideStart ≥ 2 × bagStableMs → keep candidates with t − lastSeen < bagStableMs (as above: snapshot, tail)   # bounds deciding
               else wait   (the cap is not checked in deciding; it lasts at most 2 × bagStableMs)
 ```
 

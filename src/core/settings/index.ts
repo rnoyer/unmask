@@ -22,8 +22,9 @@ export const settingsSchema = z
     inferenceRate: z.number().int().min(1).max(15),
   })
   .superRefine((s, ctx) => {
-    // A normal visit (confirm, leave, decide) must fit inside the cap, so the
-    // cap never fires before the decision. Clips may still overrun it slightly.
+    // A normal visit (confirm, leave, one bagStable decision) must fit inside
+    // the cap. Clips may still overrun it by up to bagStableMs (deciding can
+    // last 2 × bagStableMs) plus the tail; that is accepted.
     const floor = (s.preRollEnabled ? s.preRollMs : 0) + s.personConfirmMs + s.personExitMs + s.bagStableMs;
     if (s.maxClipLengthMs <= floor) {
       ctx.addIssue({

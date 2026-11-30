@@ -91,6 +91,8 @@ export function stepEngine(prev: EngineState, frame: DetectionFrame, settings: S
           finish(true, 'max_length');
           if (persons.length === 0 && t - s.lastPersonT! > TRACK_GAP_MS) {
             // Everyone already left: no back-to-back clip with nobody in it.
+            // Cost: with pre-roll off at ≤ 1 fps, a person missed for > 1 s at
+            // the cap leaves a short recording hole until re-confirmed.
             s.candidates = [];
             s.clipStart = null;
             s.phase = 'idle';
@@ -118,6 +120,8 @@ function decide(
   finish: (keep: boolean, reason: 'no_new_bag') => void,
 ): void {
   // Only bags seen after everyone left count as left behind (not carried away).
+  // Cost: at slow frame rates (gap ≥ personExitMs), a deposit missed on every
+  // frame of the exit window is discarded. Keep personExitMs ≥ a few frames.
   const present = s.candidates.filter((c) => t - c.lastSeen <= gap && c.lastSeen > s.lastPersonT!);
   const lastBagSeen = Math.max(-Infinity, ...s.candidates.map((c) => c.lastSeen));
   const keep = (bags: typeof present) => {
@@ -138,7 +142,8 @@ function decide(
     s.phase = 'idle';
   } else if (t - s.decideStart! >= 2 * settings.bagStableMs) {
     // A new bag seen on and off but never steadily: bound deciding and keep
-    // (missing a depositor is worse than an extra clip).
+    // (missing a depositor is worse than an extra clip). Cost: a detector that
+    // flickers on clutter every < bagStableMs turns such visits into kept clips.
     keep(s.candidates.filter((c) => t - c.lastSeen < settings.bagStableMs));
   }
 }
