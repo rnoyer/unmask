@@ -93,7 +93,7 @@
 - Test: `src/core/settings/settings.test.ts`
 
 **Interfaces:**
-- Consumes: `Point` from `src/core/types.ts`
+- Consumes: `Box` from `src/core/types.ts`
 - Produces:
   ```ts
   export type Settings = z.infer<typeof settingsSchema>;
