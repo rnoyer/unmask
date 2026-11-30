@@ -1,7 +1,7 @@
 import { anchorPoint, pointInBox } from '../geometry';
 import type { Settings } from '../settings';
 import type { Box, DetectionFrame } from '../types';
-import { SNAPSHOT_FORGET_MS, TRACK_GAP_MS } from './constants';
+import { GAP_FRAMES, SNAPSHOT_FORGET_MS, TRACK_GAP_MS } from './constants';
 import { matchesAny, pruneTracks, updateTracks } from './tracks';
 import type { EngineCommand, EngineState, FinishReason, StepResult } from './types';
 
@@ -36,20 +36,21 @@ export function stepEngine(prev: EngineState, frame: DetectionFrame, settings: S
     (d.cls === 'person' ? persons : bags).push(d.box);
   }
   const thr = settings.iouThreshold;
+  const gap = prev.lastT === null ? TRACK_GAP_MS : Math.max(TRACK_GAP_MS, GAP_FRAMES * (t - prev.lastT));
   const clipOpen = s.phase === 'recording' || s.phase === 'deciding';
 
   // 1. Observations
   if (persons.length > 0) {
-    if (s.personRunStart === null || s.lastPersonT === null || t - s.lastPersonT > TRACK_GAP_MS) {
+    if (s.personRunStart === null || s.lastPersonT === null || t - s.lastPersonT > gap) {
       s.personRunStart = t;
     }
     s.lastPersonT = t;
   }
-  const frozen = clipOpen || (s.lastPersonT !== null && t - s.lastPersonT <= TRACK_GAP_MS);
-  if (!frozen) s.snapshot = pruneTracks(updateTracks(s.snapshot, bags, t, thr), t, SNAPSHOT_FORGET_MS);
+  const frozen = clipOpen || (s.lastPersonT !== null && t - s.lastPersonT <= gap);
+  if (!frozen) s.snapshot = pruneTracks(updateTracks(s.snapshot, bags, t, thr, gap), t, SNAPSHOT_FORGET_MS);
   if (clipOpen) {
     const newBags = bags.filter((box) => !matchesAny(box, s.snapshot, thr));
-    s.candidates = updateTracks(s.candidates, newBags, t, thr);
+    s.candidates = updateTracks(s.candidates, newBags, t, thr, gap);
   }
 
   // 2. Timers
@@ -91,10 +92,10 @@ export function stepEngine(prev: EngineState, frame: DetectionFrame, settings: S
           s.clipStart = t;
           break;
         }
-        if (t - s.lastPersonT! < settings.personExitMs) break;
+        if (persons.length > 0 || t - s.lastPersonT! < settings.personExitMs) break;
         s.phase = 'deciding';
       }
-      decide(s, t, settings, finish);
+      decide(s, t, gap, settings, finish);
       break;
   }
   return { state: s, commands };
@@ -103,16 +104,19 @@ export function stepEngine(prev: EngineState, frame: DetectionFrame, settings: S
 function decide(
   s: EngineState,
   t: number,
+  gap: number,
   settings: Settings,
   finish: (keep: boolean, reason: 'no_new_bag') => void,
 ): void {
-  const present = s.candidates.filter((c) => t - c.lastSeen <= TRACK_GAP_MS);
+  const present = s.candidates.filter((c) => t - c.lastSeen <= gap);
+  const lastBagSeen = Math.max(-Infinity, ...s.candidates.map((c) => c.lastSeen));
   if (present.some((c) => c.lastSeen - c.firstSeen >= settings.bagStableMs)) {
     s.snapshot = [...s.snapshot, ...present];
     s.candidates = [];
     s.tailEnd = t + settings.tailMs;
     s.phase = 'tail';
-  } else if (present.length === 0) {
+  } else if (t - lastBagSeen >= settings.bagStableMs) {
+    // No new bag seen for bagStableMs: a short detector miss doesn't discard.
     finish(false, 'no_new_bag');
     s.candidates = [];
     s.clipStart = null;

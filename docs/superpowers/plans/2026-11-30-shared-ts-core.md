@@ -282,14 +282,15 @@ Output layout (Ultralytics ONNX docs, verified 2026-11-30): the ONNX model **mus
 ```
 if lastT !== null and t <= lastT → return { state (unchanged), commands: [] }
 inArea = detections with pointInBox(anchorPoint(box), settings.area)
+gap = max(TRACK_GAP_MS, GAP_FRAMES (2.5) × (t − lastT))   # (amended after review) slow/throttled frames don't break runs
 persons, bags = inArea split by cls
 1. Observations
    if persons non-empty:
-     if personRunStart is null or t − lastPersonT > TRACK_GAP_MS → personRunStart = t
+     if personRunStart is null or t − lastPersonT > gap → personRunStart = t
      lastPersonT = t
-   frozen = phase ∈ {recording, deciding} or (lastPersonT ≠ null and t − lastPersonT ≤ TRACK_GAP_MS)
+   frozen = phase ∈ {recording, deciding} or (lastPersonT ≠ null and t − lastPersonT ≤ gap)
    if not frozen: snapshot = pruneTracks(updateTracks(snapshot, bags), t, SNAPSHOT_FORGET_MS)
-   if phase ∈ {recording, deciding}: candidates = updateTracks(candidates, bags not matchesAny(snapshot))
+   if phase ∈ {recording, deciding}: candidates = updateTracks(candidates, bags not matchesAny(snapshot), maxGapMs = gap)   # a track unseen > gap restarts firstSeen
 2. Timers
    confirmed = persons non-empty and t − personRunStart ≥ personConfirmMs
    idle:      if confirmed → startClip(includePreRoll = preRollEnabled); clipStart = t − (preRollEnabled ? preRollMs : 0);
@@ -298,11 +299,11 @@ persons, bags = inArea split by cls
               else if t ≥ min(tailEnd, clipStart + maxClipLengthMs) → finishClip(keep, 'new_bag'); phase = idle
    recording: if t − clipStart ≥ maxClipLengthMs → finishClip(keep, 'max_length') + startClip(false); clipStart = t
               (snapshot and candidates carry over)
-              else if t − lastPersonT ≥ personExitMs → phase = deciding, and evaluate deciding in this same frame
-   deciding:  present = candidates with t − lastSeen ≤ TRACK_GAP_MS
+              else if no person in this frame and t − lastPersonT ≥ personExitMs → phase = deciding, and evaluate deciding in this same frame
+   deciding:  present = candidates with t − lastSeen ≤ gap
               if any present has lastSeen − firstSeen ≥ bagStableMs → snapshot += present; candidates = [];
                  tailEnd = t + tailMs; phase = tail
-              else if present is empty → finishClip(discard, 'no_new_bag'); candidates = []; phase = idle
+              else if no candidate seen for ≥ bagStableMs (or none) → finishClip(discard, 'no_new_bag'); candidates = []; phase = idle
               else wait   (the cap is not checked in deciding; it lasts at most ≈ bagStableMs)
 ```
 

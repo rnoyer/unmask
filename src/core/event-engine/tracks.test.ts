@@ -50,3 +50,8 @@ test('inputs not mutated', () => {
   expect(() => pruneTracks(tracks as BagTrack[], 10000, 1000)).not.toThrow();
   expect(tracks[0]).toEqual(track(A, 0, 50));
 });
+
+test('track unseen longer than maxGapMs restarts its firstSeen', () => {
+  expect(updateTracks([track(A, 0, 50)], [A_HALF], 2000, 0.3, 1000)).toEqual([track(A_HALF, 2000, 2000)]);
+  expect(updateTracks([track(A, 0, 1000)], [A_HALF], 2000, 0.3, 1000)).toEqual([track(A_HALF, 0, 2000)]);
+});

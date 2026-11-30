@@ -56,3 +56,32 @@ test('stopEngine keeps an open clip', () => {
 });
 
 test('stopEngine when idle does nothing', () => expect(stopEngine(createEngineState(), 0).commands).toEqual([]));
+
+describe('review fixes', () => {
+  test('frames slower than 1 s apart still confirm a person', () => {
+    const r = run(timeline(6600, () => [PERSON], 1100));
+    expect(r.commands[0]).toEqual(S(1100, true));
+  });
+
+  test('new bag missed for over 1 s while deciding is still kept', () => {
+    const r = run(
+      timeline(30000, (t) => [
+        ...when(between(t, 0, 4800), PERSON),
+        ...when(between(t, 5600, 30000) && !between(t, 6000, 7200), BAG),
+      ]),
+    );
+    expect(r.commands).toEqual([S(1000, true), F(14400, true, 'new_bag')]);
+  });
+
+  test('a stray bag frame does not revive a carried bag as stable', () => {
+    const r = run(
+      timeline(30000, (t) => (between(t, 0, 4800) ? [PERSON, BAG] : t === 6600 ? [BAG] : [])),
+    );
+    expect(r.commands).toEqual([S(1000, true), F(8600, false, 'no_new_bag')]);
+  });
+
+  test('personExitMs 0 does not loop clips while the person stays', () => {
+    const r = run(timeline(10000, (t) => when(between(t, 0, 4000), PERSON)), { ...SETTINGS, personExitMs: 0 });
+    expect(r.commands).toEqual([S(1000, true), F(4200, false, 'no_new_bag')]);
+  });
+});

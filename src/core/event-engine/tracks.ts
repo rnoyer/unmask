@@ -7,9 +7,17 @@ export type BagTrack = { box: Box; firstSeen: number; lastSeen: number };
  * Match `boxes` to `tracks` greedily, highest IoU first (match = IoU ≥
  * threshold, at most one box per track). Matched tracks take the new box and
  * `lastSeen = t`; unmatched boxes become new tracks appended at the end;
- * unmatched tracks are returned as-is. Inputs are never mutated.
+ * unmatched tracks are returned as-is. A matched track unseen for more than
+ * `maxGapMs` restarts its `firstSeen` (its continuous run was broken).
+ * Inputs are never mutated.
  */
-export function updateTracks(tracks: BagTrack[], boxes: Box[], t: number, iouThreshold: number): BagTrack[] {
+export function updateTracks(
+  tracks: BagTrack[],
+  boxes: Box[],
+  t: number,
+  iouThreshold: number,
+  maxGapMs = Infinity,
+): BagTrack[] {
   const pairs: { ti: number; bi: number; v: number }[] = [];
   tracks.forEach((tr, ti) =>
     boxes.forEach((box, bi) => {
@@ -29,7 +37,9 @@ export function updateTracks(tracks: BagTrack[], boxes: Box[], t: number, iouThr
 
   const updated = tracks.map((tr, ti) => {
     const bi = boxForTrack.get(ti);
-    return bi === undefined ? tr : { box: boxes[bi], firstSeen: tr.firstSeen, lastSeen: t };
+    if (bi === undefined) return tr;
+    const firstSeen = t - tr.lastSeen > maxGapMs ? t : tr.firstSeen;
+    return { box: boxes[bi], firstSeen, lastSeen: t };
   });
   const added = boxes
     .filter((_, bi) => !usedBoxes.has(bi))
