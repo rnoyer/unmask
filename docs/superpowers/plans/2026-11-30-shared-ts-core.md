@@ -124,7 +124,7 @@ Cross-field rule: `maxClipLengthMs > (preRollEnabled ? preRollMs : 0) + personCo
 
 `applySettingsPatch`: `patch` must be a plain object. It is shallow-merged onto `current`, except `minScore`, which is merged one level deep. `area` is replaced as a whole, not merged. The merged result is then validated with `parseSettings`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   ```ts
   test('defaults match spec', () => expect(DEFAULT_SETTINGS).toMatchObject({
     area: { x1: 0, y1: 0, x2: 1, y2: 1 }, personConfirmMs: 1000, personExitMs: 2000, bagStableMs: 2000, tailMs: 5000,
@@ -155,10 +155,10 @@ Cross-field rule: `maxClipLengthMs > (preRollEnabled ? preRollMs : 0) + personCo
     expect(current).toEqual(DEFAULT_SETTINGS);
   });
   ```
-- [ ] **Step 2: Run** `npx jest src/core/settings`. Expected: FAIL (module missing).
-- [ ] **Step 3: Install Zod** with `npx expo install zod`. Then implement `src/core/settings/index.ts` from the table above, with the cross-field rule added via `superRefine` on path `maxClipLengthMs`.
-- [ ] **Step 4: Run** `npx jest src/core/settings && npx tsc --noEmit`. Expected: PASS.
-- [ ] **Step 5: Commit** with `git add package.json package-lock.json src/core/settings && git commit -m "feat(core): settings schema with defaults and patch validation"`
+- [x] **Step 2: Run** `npx jest src/core/settings`. Expected: FAIL (module missing).
+- [x] **Step 3: Install Zod** with `npx expo install zod`. Then implement `src/core/settings/index.ts` from the table above, with the cross-field rule added via `superRefine` on path `maxClipLengthMs`.
+- [x] **Step 4: Run** `npx jest src/core/settings && npx tsc --noEmit`. Expected: PASS.
+- [x] **Step 5: Commit** with `git add package.json package-lock.json src/core/settings && git commit -m "feat(core): settings schema with defaults and patch validation"`
 
 ---
 
@@ -183,7 +183,7 @@ Cross-field rule: `maxClipLengthMs > (preRollEnabled ? preRollMs : 0) + personCo
 Output layout (Ultralytics ONNX docs, verified 2026-11-30): the ONNX model **must be exported with `nms=False`**. The default `nms=None` gives the raw `(1, 4+nc, anchors)` head instead. With `nms=False` the output is `[1, rows, 6]` (rows = `max_det`, default 300). Each row is `[x1, y1, x2, y2, score, classId]` in letterboxed input pixels, and every row is a candidate, so filter by score. The model input is NCHW float32 RGB 0–1 (plan 3 preprocessing). Plan 4 Task 2's manifest records the real shape of each exported file. The web path only uses `layout: "end2end"` ONNX files.
 `scale = min(inputSize/frameW, inputSize/frameH)`, `padX = (inputSize − frameW·scale)/2`, `padY = (inputSize − frameH·scale)/2`. To unmap: `(x − padX)/scale`, then `normalizeBox` (which clamps). Drop a row when its `classId` is not in `CLASS_NAMES`, when `score < minScore[cls]`, or when the box has zero area after clamping.
 
-- [ ] **Step 1: Write the failing tests** (frame 640×480, inputSize 320, so scale 0.5, padX 0, padY 40):
+- [x] **Step 1: Write the failing tests** (frame 640×480, inputSize 320, so scale 0.5, padX 0, padY 40):
   ```ts
   const ms = { person: 0.5, trash_bag: 0.4 };
   const opts = { frameWidth: 640, frameHeight: 480, inputSize: 320, minScore: ms };
@@ -205,10 +205,10 @@ Output layout (Ultralytics ONNX docs, verified 2026-11-30): the ONNX model **mus
   test('drops box entirely inside padding', () =>
     expect(decodeYolo26(new Float32Array([10, 0, 50, 30, 0.9, 0]), 1, opts)).toEqual([]));
   ```
-- [ ] **Step 2: Run** `npx jest src/core/detection`. Expected: FAIL.
-- [ ] **Step 3: Implement** `src/core/detection/yolo26.ts` as specified above.
-- [ ] **Step 4: Run** `npx jest src/core/detection && npx tsc --noEmit`. Expected: PASS.
-- [ ] **Step 5: Commit** with `git add src/core/detection && git commit -m "feat(core): YOLO26 end-to-end output decoding"`
+- [x] **Step 2: Run** `npx jest src/core/detection`. Expected: FAIL.
+- [x] **Step 3: Implement** `src/core/detection/yolo26.ts` as specified above.
+- [x] **Step 4: Run** `npx jest src/core/detection && npx tsc --noEmit`. Expected: PASS.
+- [x] **Step 5: Commit** with `git add src/core/detection && git commit -m "feat(core): YOLO26 end-to-end output decoding"`
 
 ---
 
@@ -233,11 +233,11 @@ Output layout (Ultralytics ONNX docs, verified 2026-11-30): the ONNX model **mus
   ```
   "Match" means `iou ≥ iouThreshold`. `updateTracks` matches greedily, highest IoU first, and each track takes at most one box. A matched track gets the new box and `lastSeen = t`, and keeps its `firstSeen`. An unmatched box becomes a new track with `firstSeen = lastSeen = t`. Unmatched tracks are returned unchanged. Inputs are never mutated.
 
-- [ ] **Step 1: Write the failing tests:** `new box creates a track`; `overlapping box (IoU 0.5) updates box and lastSeen, keeps firstSeen`; `box below threshold (IoU ≈ 0.2) creates a second track`; `two boxes vs two tracks: each goes to its best match`; `unmatched track kept unchanged`; `pruneTracks drops tracks with t − lastSeen > maxAgeMs and keeps == maxAgeMs`; `matchesAny true at IoU exactly == threshold, false just below`; `inputs not mutated` (via `Object.freeze` on the inputs).
-- [ ] **Step 2: Run** `npx jest src/core/event-engine/tracks`. Expected: FAIL.
-- [ ] **Step 3: Implement** `constants.ts` and `tracks.ts`.
-- [ ] **Step 4: Run** `npx jest src/core/event-engine/tracks`. Expected: PASS.
-- [ ] **Step 5: Commit** with `git add src/core/event-engine && git commit -m "feat(core): bag track bookkeeping for the event engine"`
+- [x] **Step 1: Write the failing tests:** `new box creates a track`; `overlapping box (IoU 0.5) updates box and lastSeen, keeps firstSeen`; `box below threshold (IoU ≈ 0.2) creates a second track`; `two boxes vs two tracks: each goes to its best match`; `unmatched track kept unchanged`; `pruneTracks drops tracks with t − lastSeen > maxAgeMs and keeps == maxAgeMs`; `matchesAny true at IoU exactly == threshold, false just below`; `inputs not mutated` (via `Object.freeze` on the inputs).
+- [x] **Step 2: Run** `npx jest src/core/event-engine/tracks`. Expected: FAIL.
+- [x] **Step 3: Implement** `constants.ts` and `tracks.ts`.
+- [x] **Step 4: Run** `npx jest src/core/event-engine/tracks`. Expected: PASS.
+- [x] **Step 5: Commit** with `git add src/core/event-engine && git commit -m "feat(core): bag track bookkeeping for the event engine"`
 
 ---
 
@@ -306,7 +306,7 @@ persons, bags = inArea split by cls
               else wait   (the cap is not checked in deciding; it lasts at most ≈ bagStableMs)
 ```
 
-- [ ] **Step 1: Write the failing tests.** All of them use `SETTINGS` and `timeline(30000, …)` unless stated otherwise. `S(t, pre)` is shorthand for `{type:'startClip', t, includePreRoll: pre}`, and `F(t, keep, reason)` for a `finishClip`.
+- [x] **Step 1: Write the failing tests.** All of them use `SETTINGS` and `timeline(30000, …)` unless stated otherwise. `S(t, pre)` is shorthand for `{type:'startClip', t, includePreRoll: pre}`, and `F(t, keep, reason)` for a `finishClip`.
 
   | Test name | Frames | Expected `commands` |
   |---|---|---|
@@ -323,10 +323,10 @@ persons, bags = inArea split by cls
   | two people → one clip, decided when the last leaves | PERSON 0–4800, PERSON_B 3000–9800, BAG 4000–30000 | `[S(1000,true), F(16800,true,'new_bag')]` |
   | kept bag joins the snapshot | "leaves a bag" + PERSON 15000–17800 | `[S(1000,true), F(11800,true,'new_bag'), S(16000,true), F(19800,false,'no_new_bag')]` |
 
-- [ ] **Step 2: Run** `npx jest src/core/event-engine/engine.decision`. Expected: FAIL.
-- [ ] **Step 3: Implement** `types.ts`, `engine.ts` (following the algorithm above), `index.ts` and `testing/script.ts`.
-- [ ] **Step 4: Run** `npx jest src/core/event-engine`. Expected: PASS.
-- [ ] **Step 5: Commit** with `git add src/core/event-engine && git commit -m "feat(core): event engine presence and bag decision"`
+- [x] **Step 2: Run** `npx jest src/core/event-engine/engine.decision`. Expected: FAIL.
+- [x] **Step 3: Implement** `types.ts`, `engine.ts` (following the algorithm above), `index.ts` and `testing/script.ts`.
+- [x] **Step 4: Run** `npx jest src/core/event-engine`. Expected: PASS.
+- [x] **Step 5: Commit** with `git add src/core/event-engine && git commit -m "feat(core): event engine presence and bag decision"`
 
 ---
 
@@ -340,7 +340,7 @@ persons, bags = inArea split by cls
 - Consumes: Task 5 (all of it).
 - Produces: `export function stopEngine(state: EngineState, t: number): { state: EngineState; commands: EngineCommand[] }`. If a clip is open (phase ≠ idle), it emits `F(t, true, 'stopped')`. Keeping is the safe choice under the "never miss the depositor" anti-goal. It then resets to `createEngineState()`. In idle it emits `[]`.
 
-- [ ] **Step 1: Write the failing tests** (same shorthand as Task 5; `timeline(80000, …)` where needed):
+- [x] **Step 1: Write the failing tests** (same shorthand as Task 5; `timeline(80000, …)` where needed):
 
   | Test name | Setup | Expected |
   |---|---|---|
@@ -353,7 +353,7 @@ persons, bags = inArea split by cls
   | stopEngine keeps an open clip | run PERSON 0–3000, then `stopEngine(state, 3000)` | `[F(3000,true,'stopped')]`, phase `idle` |
   | stopEngine when idle does nothing | `stopEngine(createEngineState(), 0)` | `[]` |
 
-- [ ] **Step 2: Run** `npx jest src/core/event-engine/engine.limits`. Expected: FAIL for `stopEngine` (missing). Any other failure means Task 5 deviated from its algorithm, so fix `engine.ts` until it matches.
-- [ ] **Step 3: Implement** `stopEngine`, and fix any limit behaviour the tests expose.
-- [ ] **Step 4: Run the whole suite and checks:** `npx jest && npx expo lint && npx tsc --noEmit`. Expected: all PASS, with no lint or type errors.
-- [ ] **Step 5: Commit** with `git add src/core/event-engine && git commit -m "feat(core): event engine clip cap, tail cut, stop, robustness"`
+- [x] **Step 2: Run** `npx jest src/core/event-engine/engine.limits`. Expected: FAIL for `stopEngine` (missing). Any other failure means Task 5 deviated from its algorithm, so fix `engine.ts` until it matches.
+- [x] **Step 3: Implement** `stopEngine`, and fix any limit behaviour the tests expose.
+- [x] **Step 4: Run the whole suite and checks:** `npx jest && npx expo lint && npx tsc --noEmit`. Expected: all PASS, with no lint or type errors.
+- [x] **Step 5: Commit** with `git add src/core/event-engine && git commit -m "feat(core): event engine clip cap, tail cut, stop, robustness"`
