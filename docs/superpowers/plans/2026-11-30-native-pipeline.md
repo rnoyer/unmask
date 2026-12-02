@@ -82,14 +82,14 @@
 **Interfaces:**
 - Produces: the module JS entry, imported as `import UnmaskPipeline from '@/../modules/unmask-pipeline/src/UnmaskPipelineModule'` (or whatever path the generator creates; record it), and the native function `getDeviceInfo(): { model: string; sdkInt: number; cameraHardwareLevel: 'LEGACY'|'LIMITED'|'FULL'|'LEVEL_3'|'EXTERNAL'|'UNKNOWN' }`.
 
-- [ ] **Step 1:** Run `EXPO_NONINTERACTIVE=1 npx create-expo-module@latest unmask-pipeline --local --name UnmaskPipeline --package expo.modules.unmaskpipeline --platform android --features Function AsyncFunction Event`. Check that `modules/unmask-pipeline/expo-module.config.json` exists. If the generator put it elsewhere, move it to `modules/unmask-pipeline/`.
-- [ ] **Step 2:** Delete the starter files listed above. Rewrite `_layout.tsx` and `index.tsx`. Run `npx expo lint && npx tsc --noEmit`. Expected: clean (the 4 pre-existing errors are gone).
-- [ ] **Step 3:** Add the dependency table from Global Constraints to `modules/unmask-pipeline/android/build.gradle`. Implement `getDeviceInfo` (read `CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL` of the back camera).
-- [ ] **Step 4:** Install SDK platform 37. Use `sdkmanager "platforms;android-37"` if `cmdline-tools` is present. Otherwise the user installs it from Android Studio → SDK Manager (USER STEP).
-- [ ] **Step 5:** Run `npx expo prebuild -p android --clean`, then `cd android && ./gradlew projects | grep -i unmask`, and record the module project name.
-- [ ] **Step 6:** Add `src/test/java/expo/modules/unmaskpipeline/core/SmokeTest.kt` (`assertEquals(2, 1 + 1)`). Run `./gradlew :<module-project>:testDebugUnitTest`. Expected: BUILD SUCCESSFUL, 1 test.
-- [ ] **Step 7:** Run `npx expo run:android --device`. The `/spikes` screen shows the `getDeviceInfo()` JSON. Record the hardware level in `docs/spikes/S1.md`.
-- [ ] **Step 8:** Commit with `git add -A modules src package.json package-lock.json docs/spikes && git commit -m "feat(native): scaffold unmask-pipeline module and spike harness"`
+- [x] **Step 1:** Run `EXPO_NONINTERACTIVE=1 npx create-expo-module@latest unmask-pipeline --local --name UnmaskPipeline --package expo.modules.unmaskpipeline --platform android --features Function AsyncFunction Event`. Check that `modules/unmask-pipeline/expo-module.config.json` exists. If the generator put it elsewhere, move it to `modules/unmask-pipeline/`.
+- [x] **Step 2:** Delete the starter files listed above. Rewrite `_layout.tsx` and `index.tsx`. Run `npx expo lint && npx tsc --noEmit`. Expected: clean (the 4 pre-existing errors are gone).
+- [x] **Step 3:** Add the dependency table from Global Constraints to `modules/unmask-pipeline/android/build.gradle`. Implement `getDeviceInfo` (read `CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL` of the back camera).
+- [x] **Step 4:** Install SDK platform 37. Use `sdkmanager "platforms;android-37"` if `cmdline-tools` is present. Otherwise the user installs it from Android Studio → SDK Manager (USER STEP). _(Gradle installed android-37 itself)_
+- [x] **Step 5:** Run `npx expo prebuild -p android --clean`, then `cd android && ./gradlew projects | grep -i unmask`, and record the module project name.
+- [x] **Step 6:** Add `src/test/java/expo/modules/unmaskpipeline/core/SmokeTest.kt` (`assertEquals(2, 1 + 1)`). Run `./gradlew :<module-project>:testDebugUnitTest`. Expected: BUILD SUCCESSFUL, 1 test.
+- [x] **Step 7:** Run `npx expo run:android --device`. The `/spikes` screen shows the `getDeviceInfo()` JSON. Record the hardware level in `docs/spikes/S1.md`. _(emulator 2026-12-02; A50 pending)_
+- [x] **Step 8:** Commit with `git add -A modules src package.json package-lock.json docs/spikes && git commit -m "feat(native): scaffold unmask-pipeline module and spike harness"`
 
 ---
 
@@ -105,14 +105,14 @@
 
 AudioRecord (mono, 44.1 kHz) feeds a MediaCodec AAC-LC encoder at 64 kbit/s. MediaMuxer writes `files/spikes/s1.mp4` for `durationS` seconds.
 
-- [ ] **Step 1:** Implement it. The camera needs a `LifecycleOwner`: use the current activity (`appContext.currentActivity as LifecycleOwner`).
-- [ ] **Step 2:** Request `CAMERA` and `RECORD_AUDIO` with `Permissions.askForPermissionsWithPermissionsManager(appContext.permissions, promise, …)` (verified in expo-modules-core 58). Declare both in the module manifest.
-- [ ] **Step 3:** Run a 10 s spike on the A50. Pull the file: `adb shell run-as <applicationId> cat files/spikes/s1.mp4 > /tmp/s1.mp4`.
-- [ ] **Step 4:** Run `ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate -of compact /tmp/s1.mp4`. Expected: `h264` at 1280×720, about 15 fps, plus `aac`. The analysis frame count is more than 0.
-- [ ] **Step 5:** Record the results in `docs/spikes/S1.md`: hardware level, resolution the camera actually granted, fps, analysis fps, and pass/fail.
+- [x] **Step 1:** Implement it. The camera needs a `LifecycleOwner`: use the current activity (`appContext.currentActivity as LifecycleOwner`).
+- [x] **Step 2:** Request `CAMERA` and `RECORD_AUDIO` with `Permissions.askForPermissionsWithPermissionsManager(appContext.permissions, promise, …)` (verified in expo-modules-core 58). Declare both in the module manifest.
+- [x] **Step 3:** Run a 10 s spike on the A50. Pull the file: `adb shell run-as <applicationId> cat files/spikes/s1.mp4 > /tmp/s1.mp4`. _(emulator 2026-12-02; A50 pending)_
+- [x] **Step 4:** Run `ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate -of compact /tmp/s1.mp4`. Expected: `h264` at 1280×720, about 15 fps, plus `aac`. The analysis frame count is more than 0. _(emulator 2026-12-02; A50 pending; h264 1280x720 + aac OK, 3.8 fps on the emulator)_
+- [x] **Step 5:** Record the results in `docs/spikes/S1.md`: hardware level, resolution the camera actually granted, fps, analysis fps, and pass/fail. _(emulator 2026-12-02; A50 pending)_
   - **Pass:** both use cases bound and the MP4 plays.
   - **Fallbacks, in order:** analysis at 320×240; video at 1280×720 → 960×540. Record which was used.
-- [ ] **Step 6:** Commit with `git commit -am "spike(S1): camera PRIV+YUV, H.264+AAC to MP4"` (after `git add` of new files).
+- [x] **Step 6:** Commit with `git commit -am "spike(S1): camera PRIV+YUV, H.264+AAC to MP4"` (after `git add` of new files).
 
 ---
 
@@ -129,13 +129,13 @@ AudioRecord (mono, 44.1 kHz) feeds a MediaCodec AAC-LC encoder at 64 kbit/s. Med
 - 10 warm-up runs, then `runs` timed runs.
 - Temperature: `BatteryManager` intent `EXTRA_TEMPERATURE` / 10. Thermal status: `PowerManager.currentThermalStatus` (API 29+).
 
-- [ ] **Step 1:** Implement it. Add `litert-gpu` (already in the deps).
-- [ ] **Step 2:** On the A50, run every probe file × {CPU, GPU} × 200 runs. If GPU init fails, record the error and keep going.
-- [ ] **Step 3:** Run the best two configs in sustained mode at 5 Hz for 10 minutes each, with the screen on.
-- [ ] **Step 4:** Fill `docs/spikes/S2.md` with a table: file, accelerator, init ms, mean ms, p95 ms, output shape, sustained temps.
+- [x] **Step 1:** Implement it. Add `litert-gpu` (already in the deps).
+- [x] **Step 2:** On the A50, run every probe file × {CPU, GPU} × 200 runs. If GPU init fails, record the error and keep going. _(emulator 2026-12-02; A50 pending; GPU fails on the emulator)_
+- [ ] **Step 3:** Run the best two configs in sustained mode at 5 Hz for 10 minutes each, with the screen on. _(emulator only: 2 min, one config; A50 10 min × 2 to do)_
+- [x] **Step 4:** Fill `docs/spikes/S2.md` with a table: file, accelerator, init ms, mean ms, p95 ms, output shape, sustained temps. _(emulator 2026-12-02; A50 pending, provisional)_
   - **Pass:** at least one config has p95 ≤ 120 ms at 5 Hz sustained, and battery temperature ≤ 42 °C after 10 min.
   - **Choice:** the passing config with the lowest p95; prefer an `end2end` layout on a tie (the probe produced no `end2end` LiteRT file, so in practice this is the lowest p95). If none passes, choose the fastest overall. The chosen variant (imgsz, quantize, accelerator) goes in S2.md.
-- [ ] **Step 5:** Commit with `git commit -am "spike(S2): LiteRT benchmark on A50"` (after `git add`).
+- [x] **Step 5:** Commit with `git commit -am "spike(S2): LiteRT benchmark on A50"` (after `git add`).
 
 ---
 
@@ -147,15 +147,15 @@ AudioRecord (mono, 44.1 kHz) feeds a MediaCodec AAC-LC encoder at 64 kbit/s. Med
 
 **What it does:** the service emits `onHeartbeat` every second. JS calls `ackHeartbeat(n)` straight from the listener, and native records the latency `elapsedRealtime − sentAt`. Request `POST_NOTIFICATIONS` only when `Build.VERSION.SDK_INT >= 33`.
 
-- [ ] **Step 1:** Implement it. Start the service with `ContextCompat.startForegroundService` while the app is visible. Call `startForeground(id, notification, FOREGROUND_SERVICE_TYPE_CAMERA or FOREGROUND_SERVICE_TYPE_MICROPHONE)` on API 29+.
-- [ ] **Step 2:** Build and run the release build. Start the heartbeat, then run three 10-minute scenarios:
+- [x] **Step 1:** Implement it. Start the service with `ContextCompat.startForegroundService` while the app is visible. Call `startForeground(id, notification, FOREGROUND_SERVICE_TYPE_CAMERA or FOREGROUND_SERVICE_TYPE_MICROPHONE)` on API 29+.
+- [ ] **Step 2:** Build and run the release build. Start the heartbeat, then run three 10-minute scenarios: _(emulator: (a) passed; (b), (c) not finished; A50 to do)_
   - (a) screen on, app foreground;
   - (b) screen off;
   - (c) app in the background (home button), screen on.
-- [ ] **Step 3:** Fill `docs/spikes/S3.md`: sent, acked and max latency for each scenario.
+- [ ] **Step 3:** Fill `docs/spikes/S3.md`: sent, acked and max latency for each scenario. _(partial, see S3.md)_
   - **Pass (per scenario):** acked/sent ≥ 99% and max latency ≤ 2000 ms.
   - **Mitigation to adopt** (spec §6.2 open risk): if (b) passes, there's nothing to do. If only (a) passes, the monitoring screen stays in the foreground with keep-awake and brightness dimmed (`expo-keep-awake` + `expo-brightness`). If (a) fails, port the engine to Kotlin (a new plan).
-- [ ] **Step 4:** Commit with `git commit -am "spike(S3): JS event delivery under foreground service"` (after `git add`).
+- [x] **Step 4:** Commit with `git commit -am "spike(S3): JS event delivery under foreground service"` (after `git add`). _(code committed d0065ce)_
 
 ---
 
@@ -170,9 +170,9 @@ AudioRecord (mono, 44.1 kHz) feeds a MediaCodec AAC-LC encoder at 64 kbit/s. Med
 - CPU %: sample `/proc/self/stat` utime+stime every 10 s.
 - Temperatures: the same as S2.
 
-- [ ] **Step 1:** Implement it.
-- [ ] **Step 2:** Run two 60-minute soaks on the release build, with the phone at the window and charging as it will be in use: (a) encoders always on; (b) encoders off.
-- [ ] **Step 3:** Fill `docs/spikes/S4.md`.
+- [x] **Step 1:** Implement it. _(code committed d0065ce, review fixes 7f36204)_
+- [ ] **Step 2:** Run two 60-minute soaks on the release build, with the phone at the window and charging as it will be in use: (a) encoders always on; (b) encoders off. _(not run)_
+- [ ] **Step 3:** Fill `docs/spikes/S4.md`. _(not run)_
   - **Decision rule:** keep pre-roll if, in (a), `tempMaxC ≤ 45` and `tempMaxC(a) − tempMaxC(b) ≤ 5`. Otherwise pre-roll is disabled by default: the setting stays, with default `preRollEnabled=false`.
 - [ ] **Step 4:** Commit with `git commit -am "spike(S4): pre-roll soak"` (after `git add`).
 
