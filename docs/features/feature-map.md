@@ -14,7 +14,7 @@ Plans: **core** = `2026-11-30-shared-ts-core.md` · **native** = `2026-11-30-nat
 | Detection decoding (web) | Turns the browser model's raw output into person / trash-bag boxes. | core T3 | done |
 | Event engine | Decides when to start recording, and whether to keep the clip (a new bag was left) or drop it. | core T4–T6, native T12 | core done; native T12 to do |
 | Detection area | A rectangle where events count. Whole image by default; a smaller one can be dragged with the mouse in the dashboard. | core T1–T2, web T5 | core done; web T5 to do |
-| Device spikes (S1–S4) | Checks on the Samsung A50: camera streams, inference speed, background running, pre-roll cost. | native T1–T6 | on going (T1 module + `/spikes` harness built; device run pending) |
+| Device spikes (S1–S4) | Checks on the Samsung A50: camera streams, inference speed, background running, pre-roll cost. | native T1–T6 | on going (T1 done; S1 passes on the emulator, provisional; no A50 runs yet) |
 | Camera + recording pipeline | The phone films the street, and records video and sound, with optional pre-roll. | native T7, T8, T11 | to do |
 | On-device detection | Runs the YOLO26 model on the live camera feed. | native T9, T11 | to do |
 | Pre-roll | Keeps the last ~10 s in memory so a clip starts before the person arrives. Kept only if spike S4 shows it is affordable. | native T5–T7 | pending |
