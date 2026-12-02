@@ -53,7 +53,7 @@
 - **JSON contract:** spec §6.3.1 (added by this plan's Task 6) is binding for the Ktor routes and for `src/core/api/types.ts`.
 - **Model files** are published by plan 4 Task 8 to `modules/unmask-pipeline/android/src/main/assets/models/` and are git-ignored.
   - Inputs are NCHW float32 RGB 0–1.
-  - The output layout comes from `manifest.json`: `end2end` `(1,N,6)` xyxy input-pixels, or `raw` `(1,4+nc,A)` cx,cy,w,h + class scores, which needs NMS.
+  - The output layout comes from `manifest.json`: `end2end` `(1,N,6)` xyxy, or `raw` `(1,4+nc,A)` cx,cy,w,h + class scores (already sigmoided), which needs NMS. The manifest's `box_units` says whether box coordinates are `pixels` of the letterboxed input or `normalized` 0–1 of it; the probe found every LiteRT file `raw` + `normalized` (`ml/EXPORTS.md`).
 - **JVM tests:**
   - Run with `cd android && ./gradlew :<module-project>:testDebugUnitTest --tests '<pattern>'`. Task 1 records `<module-project>` in the ledger and in `modules/unmask-pipeline/README.md`.
   - Gradle may download SDK components on first run.
@@ -132,7 +132,7 @@ AudioRecord (mono, 44.1 kHz) feeds a MediaCodec AAC-LC encoder at 64 kbit/s. Med
 - [ ] **Step 3:** Run the best two configs in sustained mode at 5 Hz for 10 minutes each, with the screen on.
 - [ ] **Step 4:** Fill `docs/spikes/S2.md` with a table: file, accelerator, init ms, mean ms, p95 ms, output shape, sustained temps.
   - **Pass:** at least one config has p95 ≤ 120 ms at 5 Hz sustained, and battery temperature ≤ 42 °C after 10 min.
-  - **Choice:** the passing config with the lowest p95 that has an `end2end` layout. If none passes, choose the fastest overall. The chosen variant (imgsz, quantize, accelerator) goes in S2.md.
+  - **Choice:** the passing config with the lowest p95; prefer an `end2end` layout on a tie (the probe produced no `end2end` LiteRT file, so in practice this is the lowest p95). If none passes, choose the fastest overall. The chosen variant (imgsz, quantize, accelerator) goes in S2.md.
 - [ ] **Step 5:** Commit with `git commit -am "spike(S2): LiteRT benchmark on A50"` (after `git add`).
 
 ---
@@ -320,7 +320,7 @@ Clip id: "yyyyMMdd-HHmmss" (local time), with suffix "-2", "-3"… on collision.
   - `rotation90SwapsDims`.
   - `rateLimiter5Hz`: 100 calls over 1000 ms evenly spaced gives exactly 5 trues.
 - [ ] **Step 2: Run** the tests. Expected: FAIL.
-- [ ] **Step 3: Implement** the code. `decodeRaw`: per anchor, take the best class score; drop it if below `minScore[cls]`; convert cx,cy,w,h → xyxy; unmap via the letterbox; normalise and clamp; then greedy class-wise NMS at `nmsIou`.
+- [ ] **Step 3: Implement** the code. `decodeRaw`: per anchor, take the best class score; drop it if below `minScore[cls]`; convert cx,cy,w,h → xyxy; if the manifest's `box_units` is `normalized`, multiply by the input size; unmap via the letterbox; normalise and clamp; then greedy class-wise NMS at `nmsIou`.
 - [ ] **Step 4: Run** the tests. Expected: PASS.
 - [ ] **Step 5: Commit** with `git commit -m "feat(native): YOLO pre/post-processing for end2end and raw layouts"` (after `git add`).
 
