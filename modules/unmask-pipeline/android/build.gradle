@@ -1,0 +1,58 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.unmaskpipeline'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.unmaskpipeline"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+    consumerProguardFiles "consumer-rules.pro"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+// Versions verified on Maven 2026-11-30 (native plan, Global Constraints).
+// Kotlin stdlib of every dependency must be 2.2.x or lower (RN 0.88 uses Kotlin 2.2.0).
+def cameraxVersion = '1.7.0'
+def litertVersion = '2.4.1'
+def ktorVersion = '3.3.3'
+def coroutinesVersion = '1.10.2'
+
+dependencies {
+  implementation "androidx.camera:camera-core:$cameraxVersion"
+  implementation "androidx.camera:camera-camera2:$cameraxVersion"
+  implementation "androidx.camera:camera-lifecycle:$cameraxVersion"
+
+  implementation "com.google.ai.edge.litert:litert:$litertVersion"
+  implementation "com.google.ai.edge.litert:litert-gpu:$litertVersion"
+
+  implementation "io.ktor:ktor-server-core:$ktorVersion"
+  implementation "io.ktor:ktor-server-cio:$ktorVersion"
+  implementation "io.ktor:ktor-server-websockets:$ktorVersion"
+  implementation "io.ktor:ktor-server-cors:$ktorVersion"
+
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion"
+  implementation "androidx.lifecycle:lifecycle-service:2.11.1"
+
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "org.json:json:20260814"
+  testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:$coroutinesVersion"
+  testImplementation "io.ktor:ktor-server-test-host:$ktorVersion"
+  testImplementation "io.ktor:ktor-client-websockets:$ktorVersion"
+}
+
+// LiteRT 2.3.0+ is compiled with Kotlin 2.4 (class metadata 2.4.0); RN 0.88's Kotlin 2.2.0 compiler
+// only reads metadata up to 2.3. Its POMs do not raise kotlin-stdlib, so only metadata reading is
+// affected. LiteRT 2.2.0 (metadata 2.3) is not an option: litert and litert-api share the namespace
+// com.google.ai.edge.litert, which AGP 9's manifest merger rejects (fixed in 2.4.x: ...litert.impl).
+// Scoped to this module's own Kotlin compile tasks.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check")
+}

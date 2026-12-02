@@ -67,7 +67,7 @@
 **Interfaces:**
 - Produces: the package `unmask_ml`; the pytest marker `slow` (registered in `pyproject.toml`); the command convention `uv run …`.
 
-- [ ] **Step 1: Create the project.** Run `cd ml && uv init --package --name unmask-ml --no-readme . && uv python pin 3.12`. Then add the `[tool.uv]` index:
+- [x] **Step 1: Create the project.** Run `cd ml && uv init --package --name unmask-ml --no-readme . && uv python pin 3.12`. Then add the `[tool.uv]` index:
   ```toml
   [[tool.uv.index]]
   name = "pytorch-cu130"
@@ -77,8 +77,8 @@
   torch = { index = "pytorch-cu130" }
   torchvision = { index = "pytorch-cu130" }
   ```
-- [ ] **Step 2: Add the pinned deps** (Global Constraints table) with `uv add …`, and the dev deps with `uv add --dev pytest ruff`. Register the marker `slow: needs GPU, network or exported files`.
-- [ ] **Step 3: Write `tests/test_smoke.py`:**
+- [x] **Step 2: Add the pinned deps** (Global Constraints table) with `uv add …`, and the dev deps with `uv add --dev pytest ruff`. Register the marker `slow: needs GPU, network or exported files`.
+- [x] **Step 3: Write `tests/test_smoke.py`:**
   ```python
   import pytest
   @pytest.mark.slow
@@ -90,9 +90,9 @@
       import ultralytics
       assert ultralytics.__version__ == "8.4.222"
   ```
-- [ ] **Step 4: Run** `uv sync && uv run pytest -v`. Expected: 2 passed. If `test_cuda_available` fails, run `nvidia-smi` and `uv run python -c "import torch; print(torch.version.cuda)"`, and report it as BLOCKED with that output. Do not switch the CUDA build silently.
-- [ ] **Step 5: Run** `uv run ruff check`. Expected: clean.
-- [ ] **Step 6: Commit** with `git add ml .gitignore && git commit -m "feat(ml): uv project with pinned CUDA torch and ultralytics"`
+- [x] **Step 4: Run** `uv sync && uv run pytest -v`. Expected: 2 passed. If `test_cuda_available` fails, run `nvidia-smi` and `uv run python -c "import torch; print(torch.version.cuda)"`, and report it as BLOCKED with that output. Do not switch the CUDA build silently.
+- [x] **Step 5: Run** `uv run ruff check`. Expected: clean.
+- [x] **Step 6: Commit** with `git add ml .gitignore && git commit -m "feat(ml): uv project with pinned CUDA torch and ultralytics"`
 
 ---
 
@@ -121,18 +121,18 @@ This produces the first `.tflite` and `.onnx` files. Plan 2 S2 benchmarks them, 
 - CLI: `uv run python scripts/export_models.py --weights <pt> --tag <name> --imgsz 320 416 --calib <data.yaml>`. It writes into `exports/<tag>/` and `exports/<tag>/manifest.json`.
 - Matrix per imgsz: ONNX FP32 `nms=False`; LiteRT FP32; LiteRT `w8a32`; LiteRT `quantize=8` with `data=<calib>`.
 
-- [ ] **Step 1: Write failing unit tests.**
+- [x] **Step 1: Write failing unit tests.**
   - `test_classify_layout`: `(1,300,6)` → `"end2end"`; `(1,6,3549)` → `"raw"` (2 classes, imgsz 416); `(1,84,8400)` → `"raw"`; `(1,300)` raises `ValueError`.
   - `test_manifest_roundtrip`: write 2 entries, read the JSON back, and check the entries are equal and sorted by `file`.
-- [ ] **Step 2: Run** `uv run pytest tests/test_exports_unit.py -v`. Expected: FAIL (import error).
-- [ ] **Step 3: Implement `unmask_ml/exports.py`.** Before relying on it, verify the import path `from ai_edge_litert.interpreter import Interpreter` with `uv run python -c "from ai_edge_litert.interpreter import Interpreter"`. If it fails, find the class in the installed `ai_edge_litert` package (`uv run python -c "import ai_edge_litert, pkgutil; print([m.name for m in pkgutil.iter_modules(ai_edge_litert.__path__)])"`), use that, and note it in the report.
-- [ ] **Step 4: Run** the unit tests. Expected: PASS.
-- [ ] **Step 5: Implement `scripts/export_models.py`** for the matrix above. LiteRT export runs on CPU (`device="cpu"`).
-- [ ] **Step 6: Run the probe** with `uv run python scripts/export_models.py --weights yolo26n.pt --tag probe --imgsz 320 416 --calib coco8.yaml`. Expected: 8 files plus `exports/probe/manifest.json`. Ultralytics downloads `yolo26n.pt` and `coco8` on first use.
-- [ ] **Step 7: Write the slow test `test_exports_files.py::test_probe_detects_person`.** For each manifest entry, run it on `ultralytics/assets/bus.jpg` through `YOLO(<file>)` (Ultralytics loads `.onnx` and `.tflite`). Assert at least one class-0 box with conf ≥ 0.5. Run it with `uv run pytest -m slow tests/test_exports_files.py -v`. Expected: PASS.
-- [ ] **Step 8: Write `EXPORTS.md`.** It is generated: a table of file, imgsz, quantize, input shape, output shape and layout.
-- [ ] **Step 9: Copy the probe files to `docs/spikes/S2.md`.** Under "Inputs", list the `.tflite` file names and their layouts.
-- [ ] **Step 10: Commit** with `git add ml/unmask_ml ml/scripts ml/tests ml/EXPORTS.md ml/exports/probe/manifest.json docs/spikes/S2.md && git commit -m "feat(ml): export probe with recorded real shapes"`
+- [x] **Step 2: Run** `uv run pytest tests/test_exports_unit.py -v`. Expected: FAIL (import error).
+- [x] **Step 3: Implement `unmask_ml/exports.py`.** Before relying on it, verify the import path `from ai_edge_litert.interpreter import Interpreter` with `uv run python -c "from ai_edge_litert.interpreter import Interpreter"`. If it fails, find the class in the installed `ai_edge_litert` package (`uv run python -c "import ai_edge_litert, pkgutil; print([m.name for m in pkgutil.iter_modules(ai_edge_litert.__path__)])"`), use that, and note it in the report.
+- [x] **Step 4: Run** the unit tests. Expected: PASS.
+- [x] **Step 5: Implement `scripts/export_models.py`** for the matrix above. LiteRT export runs on CPU (`device="cpu"`).
+- [x] **Step 6: Run the probe** with `uv run python scripts/export_models.py --weights yolo26n.pt --tag probe --imgsz 320 416 --calib coco8.yaml`. Expected: 8 files plus `exports/probe/manifest.json`. Ultralytics downloads `yolo26n.pt` and `coco8` on first use.
+- [x] **Step 7: Write the slow test `test_exports_files.py::test_probe_detects_person`.** For each manifest entry, run it on `ultralytics/assets/bus.jpg` through `YOLO(<file>)` (Ultralytics loads `.onnx` and `.tflite`). Assert at least one class-0 box with conf ≥ 0.5. Run it with `uv run pytest -m slow tests/test_exports_files.py -v`. Expected: PASS.
+- [x] **Step 8: Write `EXPORTS.md`.** It is generated: a table of file, imgsz, quantize, input shape, output shape and layout.
+- [x] **Step 9: Copy the probe files to `docs/spikes/S2.md`.** Under "Inputs", list the `.tflite` file names and their layouts.
+- [x] **Step 10: Commit** with `git add ml/unmask_ml ml/scripts ml/tests ml/EXPORTS.md ml/exports/probe/manifest.json docs/spikes/S2.md && git commit -m "feat(ml): export probe with recorded real shapes"`
 
 ---
 
