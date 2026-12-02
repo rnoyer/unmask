@@ -13,8 +13,14 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.unmaskpipeline.android.readDeviceInfo
 import expo.modules.unmaskpipeline.android.spike.CameraSpike
+import expo.modules.unmaskpipeline.android.spike.InferenceBenchmark
 
 class UnmaskPipelineModule : Module() {
+  private var inference: InferenceBenchmark? = null
+
+  private fun benchmark(): InferenceBenchmark =
+    inference ?: InferenceBenchmark(appContext.reactContext ?: throw Exceptions.ReactContextLost()).also { inference = it }
+
   private val capturePermissions = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
 
   override fun definition() = ModuleDefinition {
@@ -37,6 +43,19 @@ class UnmaskPipelineModule : Module() {
       val owner = appContext.currentActivity as? LifecycleOwner
         ?: throw CodedException("ERR_NO_ACTIVITY", "No current activity to bind the camera to", null)
       CameraSpike(context, owner).run(durationS).toMap()
+    }
+
+    // Spike S2. Files are read from <external files>/models/ (adb push).
+    AsyncFunction("runInferenceBenchmark") { file: String, accelerator: String, inputSize: Int, runs: Int ->
+      benchmark().benchmark(file, accelerator, inputSize, runs)
+    }
+
+    Function("startSustainedInference") { file: String, accelerator: String, inputSize: Int, hz: Int ->
+      benchmark().startSustained(file, accelerator, inputSize, hz)
+    }
+
+    Function("stopSustainedInference") {
+      benchmark().stopSustained()
     }
   }
 }

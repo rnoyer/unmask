@@ -1,7 +1,19 @@
 import { useState } from 'react';
 import { Button, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import type {
+  Accelerator,
+  InferenceBenchmarkResult,
+} from '../../modules/unmask-pipeline/src/UnmaskPipeline.types';
 import UnmaskPipeline from '../../modules/unmask-pipeline/src/UnmaskPipelineModule';
+
+// Spike S2 inputs: ml/exports/probe/*.tflite, pushed to <external files>/models/ with adb.
+const S2_MODELS = [320, 416].flatMap((imgsz) =>
+  ['', '-w8a32', '-int8'].map((suffix) => ({ file: `probe-${imgsz}${suffix}.tflite`, imgsz })),
+);
+const S2_ACCELERATORS: Accelerator[] = ['CPU', 'GPU'];
+const S2_RUNS = 200;
+const S2_SUSTAINED_HZ = 5;
 
 function readDeviceInfo(): string {
   try {
@@ -41,6 +53,42 @@ async function runS1() {
   return UnmaskPipeline.runCameraSpike(10);
 }
 
+async function runS2All() {
+  const rows: InferenceBenchmarkResult[] = [];
+  for (const { file, imgsz } of S2_MODELS) {
+    for (const accelerator of S2_ACCELERATORS) {
+      rows.push(await UnmaskPipeline.runInferenceBenchmark(file, accelerator, imgsz, S2_RUNS));
+    }
+  }
+  return rows.map((r) =>
+    r.error
+      ? `${r.file} ${r.accelerator} ERROR ${r.error}`
+      : `${r.file} ${r.accelerator} init=${r.initMs?.toFixed(0)} mean=${r.meanMs?.toFixed(1)} p95=${r.p95Ms?.toFixed(1)} out=${r.outputElements}`,
+  );
+}
+
+function S2Sustained() {
+  const [config, setConfig] = useState(0);
+  const options = S2_MODELS.flatMap((m) => S2_ACCELERATORS.map((accelerator) => ({ ...m, accelerator })));
+  const current = options[config];
+  return (
+    <View style={styles.section}>
+      <Button
+        title={`S2 sustained config: ${current.file} ${current.accelerator}`}
+        onPress={() => setConfig((config + 1) % options.length)}
+      />
+      <Spike
+        title="S2 sustained start"
+        run={async () => {
+          UnmaskPipeline.startSustainedInference(current.file, current.accelerator, current.imgsz, S2_SUSTAINED_HZ);
+          return `started ${current.file} ${current.accelerator} at ${S2_SUSTAINED_HZ} Hz`;
+        }}
+      />
+      <Spike title="S2 sustained stop" run={async () => UnmaskPipeline.stopSustainedInference()} />
+    </View>
+  );
+}
+
 export default function SpikesScreen() {
   const [deviceInfo] = useState(readDeviceInfo);
   return (
@@ -50,6 +98,8 @@ export default function SpikesScreen() {
         {deviceInfo}
       </Text>
       <Spike title="S1 camera 10 s" run={runS1} />
+      <Spike title="S2 benchmark all" run={runS2All} />
+      <S2Sustained />
     </ScrollView>
   );
 }

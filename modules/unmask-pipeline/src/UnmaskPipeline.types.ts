@@ -28,5 +28,29 @@ export type CameraSpikeResult = {
   audioSamples: number;
 };
 
+export type Accelerator = 'CPU' | 'GPU';
+
+/** Spike S2 one-shot result; `error` set when the model failed to load (e.g. GPU init). */
+export type InferenceBenchmarkResult = {
+  file: string;
+  accelerator: Accelerator;
+  initMs?: number;
+  meanMs?: number;
+  p95Ms?: number;
+  runs?: number;
+  outputElements?: number;
+  error?: string;
+};
+
+export type SustainedInferenceResult = {
+  runs: number;
+  meanMs: number;
+  p95Ms: number;
+  tempStartC: number;
+  tempEndC: number;
+  maxThermalStatus: number;
+  error: string | null;
+};
+
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- events arrive with the pipeline (Task 11)
 export type UnmaskPipelineModuleEvents = {};
