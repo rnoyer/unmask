@@ -22,6 +22,7 @@ export type CameraSpikeResult = {
   analysisFrames: number;
   analysisWidth: number;
   analysisHeight: number;
+  /** Measured between the first and last frame (start-up excluded). */
   analysisFps: number;
   videoSamples: number;
   videoFps: number;
@@ -46,6 +47,10 @@ export type SustainedInferenceResult = {
   runs: number;
   meanMs: number;
   p95Ms: number;
+  targetHz: number;
+  /** Measured between the first and last run. */
+  elapsedS: number;
+  achievedHz: number;
   tempStartC: number;
   tempEndC: number;
   maxThermalStatus: number;
@@ -73,7 +78,13 @@ export type SoakResult = {
 /** Spike S3 heartbeat; `sentAt` is SystemClock.elapsedRealtime() ms. */
 export type HeartbeatEvent = { n: number; sentAt: number };
 
-export type HeartbeatSummary = { sent: number; acked: number; maxLatencyMs: number };
+export type HeartbeatSummary = {
+  sent: number;
+  acked: number;
+  maxLatencyMs: number;
+  /** Why the foreground service failed to start, if it did. */
+  serviceError: string | null;
+};
 
 export type UnmaskPipelineModuleEvents = {
   onHeartbeat: (event: HeartbeatEvent) => void;

@@ -7,10 +7,13 @@ import android.os.BatteryManager
 import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
+import android.util.Log
 import androidx.camera.core.ImageProxy
 import androidx.lifecycle.LifecycleOwner
 import expo.modules.unmaskpipeline.core.cpuPercent
+import expo.modules.unmaskpipeline.core.InFlightGuard
 import expo.modules.unmaskpipeline.core.cpuTicksFromProcStat
+import expo.modules.unmaskpipeline.core.eventRateHz
 import java.io.File
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -31,6 +34,10 @@ class SoakSpike(
   private val camera = CameraSpike(context, owner)
   private val benchmark = InferenceBenchmark(context)
   private var loaded: InferenceBenchmark.Loaded? = null
+  /** The model runs on the camera analysis thread; stop() closes it only after a run finishes. */
+  private val modelGuard = InFlightGuard()
+  @Volatile private var firstInferenceMs = 0L
+  @Volatile private var lastInferenceAtMs = 0L
   private val input = FloatArray(3 * inputSize * inputSize)
   private var lastInferenceMs = 0L
   @Volatile private var inferences = 0
@@ -45,13 +52,19 @@ class SoakSpike(
   private var tempMaxC = Double.NaN
   private var batteryStartPct = -1
 
+  /** On failure the model is closed and the error rethrown (the camera cleans itself up). */
   suspend fun start() {
     loaded = benchmark.load(model, accelerator, inputSize).first
     startedAtMs = SystemClock.elapsedRealtime()
     tempStartC = batteryTempC()
     tempMaxC = tempStartC
     batteryStartPct = batteryPct()
-    camera.start(CameraSpike.Options(encoders = encodersAlwaysOn, mux = false, analyzer = ::onFrame))
+    try {
+      camera.start(CameraSpike.Options(encoders = encodersAlwaysOn, mux = false, analyzer = ::onFrame))
+    } catch (e: Throwable) {
+      modelGuard.close { loaded?.close() }
+      throw e
+    }
     sampler = Thread({ sampleLoop() }, "UnmaskS4Sampler").apply { start() }
   }
 
@@ -60,17 +73,22 @@ class SoakSpike(
     sampler?.interrupt()
     sampler?.join(2000)
     val cameraResult = camera.stop()
-    loaded?.close()
+    // Blocks until an inference still running on the analysis thread has finished.
+    modelGuard.close { loaded?.close() }
     loaded = null
+    return summary(cameraResult.analysisFrames, cameraResult.videoSamples, cameraResult.audioSamples)
+  }
+
+  private fun summary(analysisFrames: Int, videoSamples: Int, audioSamples: Int): Map<String, Any?> {
     val minutes = (SystemClock.elapsedRealtime() - startedAtMs) / 60_000.0
     return mapOf(
       "minutes" to minutes, "encodersAlwaysOn" to encodersAlwaysOn,
       "tempStartC" to tempStartC, "tempEndC" to batteryTempC(), "tempMaxC" to tempMaxC,
       "batteryStartPct" to batteryStartPct, "batteryEndPct" to batteryPct(),
       "cpuPctMean" to synchronized(cpuSamples) { if (cpuSamples.isEmpty()) Double.NaN else cpuSamples.average() },
-      "inferences" to inferences, "inferenceHz" to inferences / (minutes * 60.0),
-      "analysisFrames" to cameraResult.analysisFrames, "videoSamples" to cameraResult.videoSamples,
-      "audioSamples" to cameraResult.audioSamples, "error" to inferenceError,
+      "inferences" to inferences, "inferenceHz" to eventRateHz(inferences, firstInferenceMs, lastInferenceAtMs),
+      "analysisFrames" to analysisFrames, "videoSamples" to videoSamples,
+      "audioSamples" to audioSamples, "error" to inferenceError,
     )
   }
 
@@ -78,13 +96,18 @@ class SoakSpike(
     val now = SystemClock.elapsedRealtime()
     if (now - lastInferenceMs < 200) return // 5 Hz
     lastInferenceMs = now
-    val model = loaded ?: return
     try {
-      letterboxYuvToNchw(image, input, inputSize)
-      model.inputs[0].writeFloat(input)
-      model.model.run(model.inputs, model.outputs)
-      model.outputs[0].readFloat()
-      inferences++
+      modelGuard.run {
+        val model = loaded ?: return@run
+        letterboxYuvToNchw(image, input, inputSize)
+        model.inputs[0].writeFloat(input)
+        model.model.run(model.inputs, model.outputs)
+        model.outputs[0].readFloat()
+        val done = SystemClock.elapsedRealtime()
+        if (inferences == 0) firstInferenceMs = done
+        lastInferenceAtMs = done
+        inferences++
+      }
     } catch (e: Exception) {
       inferenceError = e.message ?: e.toString()
     }
@@ -108,6 +131,8 @@ class SoakSpike(
       lastAt = at
       val t = batteryTempC()
       if (!t.isNaN() && (tempMaxC.isNaN() || t > tempMaxC)) tempMaxC = t
+      // Running totals in logcat, so a crash late in a long soak does not lose the whole run.
+      Log.i("UnmaskS4", "progress " + summary(-1, -1, -1))
     }
   }
 

@@ -11,6 +11,7 @@ import com.google.ai.edge.litert.Accelerator
 import com.google.ai.edge.litert.CompiledModel
 import com.google.ai.edge.litert.TensorBuffer
 import expo.modules.unmaskpipeline.core.LatencyStats
+import expo.modules.unmaskpipeline.core.eventRateHz
 import java.io.File
 
 /**
@@ -80,52 +81,79 @@ class InferenceBenchmark(private val context: Context) {
 
   // ---- sustained mode ----
 
-  @Volatile private var sustainedThread: Thread? = null
-  @Volatile private var sustainedStop = false
-  private var sustainedStats = LatencyStats()
-  private var tempStartC = Double.NaN
-  private var maxThermalStatus = 0
-  private var sustainedError: String? = null
+  /** One sustained run: its own stop flag and stats, so a run that fails to stop never writes
+   *  into the next run's numbers. */
+  private class SustainedRun(val hz: Int) {
+    @Volatile var stop = false
+    val stats = LatencyStats()
+    @Volatile var error: String? = null
+    @Volatile var maxThermalStatus = 0
+    @Volatile var firstRunMs = 0L
+    @Volatile var lastRunMs = 0L
+    var tempStartC = Double.NaN
+    var thread: Thread? = null
+  }
+
+  private var sustained: SustainedRun? = null
 
   fun startSustained(name: String, accelerator: String, inputSize: Int, hz: Int) {
-    check(sustainedThread == null) { "sustained inference already running" }
     require(hz in 1..60) { "hz must be 1..60" }
-    sustainedStop = false
-    sustainedStats = LatencyStats()
-    sustainedError = null
-    tempStartC = batteryTempC()
-    maxThermalStatus = thermalStatus()
+    sustained?.let { previous ->
+      check(previous.thread?.isAlive != true) { "a sustained run is still running or failed to stop" }
+    }
+    val run = SustainedRun(hz)
+    run.tempStartC = batteryTempC()
+    run.maxThermalStatus = thermalStatus()
     val periodNs = 1_000_000_000L / hz
-    sustainedThread = Thread({
+    run.thread = Thread({
       try {
         load(name, accelerator, inputSize).first.use { loaded ->
           var next = SystemClock.elapsedRealtimeNanos()
-          while (!sustainedStop) {
+          while (!run.stop) {
             val t0 = SystemClock.elapsedRealtimeNanos()
             loaded.runOnce()
-            sustainedStats.add((SystemClock.elapsedRealtimeNanos() - t0) / 1e6)
-            maxThermalStatus = maxOf(maxThermalStatus, thermalStatus())
+            val t1 = SystemClock.elapsedRealtimeNanos()
+            synchronized(run.stats) { run.stats.add((t1 - t0) / 1e6) }
+            val doneMs = t1 / 1_000_000
+            if (run.firstRunMs == 0L) run.firstRunMs = doneMs
+            run.lastRunMs = doneMs
+            run.maxThermalStatus = maxOf(run.maxThermalStatus, thermalStatus())
             next += periodNs
             val sleepMs = (next - SystemClock.elapsedRealtimeNanos()) / 1_000_000
             if (sleepMs > 0) Thread.sleep(sleepMs) else next = SystemClock.elapsedRealtimeNanos()
           }
         }
+      } catch (e: InterruptedException) {
+        // stopped while sleeping
       } catch (e: Exception) {
-        sustainedError = e.message ?: e.toString()
+        run.error = e.message ?: e.toString()
       }
     }, "UnmaskS2Sustained").apply { start() }
+    sustained = run
   }
 
+  /** Stops the current run. If its thread does not stop within 5 s it stays registered, and
+   *  [startSustained] refuses to start another until it has. */
   fun stopSustained(): Map<String, Any?> {
-    val thread = sustainedThread ?: error("sustained inference is not running")
-    sustainedStop = true
-    thread.join(5000)
-    sustainedThread = null
+    val run = sustained ?: error("sustained inference is not running")
+    run.stop = true
+    run.thread?.interrupt()
+    run.thread?.join(5000)
+    val stopped = run.thread?.isAlive != true
+    if (stopped) sustained = null
+    val (count, mean, p95) = synchronized(run.stats) { Triple(run.stats.count, run.stats.mean(), run.stats.p95()) }
     return mapOf(
-      "runs" to sustainedStats.count, "meanMs" to sustainedStats.mean(), "p95Ms" to sustainedStats.p95(),
-      "tempStartC" to tempStartC, "tempEndC" to batteryTempC(), "maxThermalStatus" to maxThermalStatus,
-      "error" to sustainedError,
+      "runs" to count, "meanMs" to mean, "p95Ms" to p95, "targetHz" to run.hz,
+      "elapsedS" to (run.lastRunMs - run.firstRunMs) / 1000.0,
+      "achievedHz" to eventRateHz(count, run.firstRunMs, run.lastRunMs),
+      "tempStartC" to run.tempStartC, "tempEndC" to batteryTempC(), "maxThermalStatus" to run.maxThermalStatus,
+      "error" to (run.error ?: if (stopped) null else "sustained thread did not stop within 5 s"),
     )
+  }
+
+  /** Stops any sustained run without waiting (module destroy / JS reload). */
+  fun shutdown() {
+    sustained?.let { it.stop = true; it.thread?.interrupt() }
   }
 
   private fun batteryTempC(): Double {

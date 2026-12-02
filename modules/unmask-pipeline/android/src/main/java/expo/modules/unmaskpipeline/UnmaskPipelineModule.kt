@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import expo.modules.interfaces.permissions.Permissions
@@ -95,7 +98,8 @@ class UnmaskPipelineModule : Module() {
 
     // Spike S3: the foreground service emits onHeartbeat; JS acks from the listener.
     Function("startHeartbeat") { intervalMs: Int ->
-      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      // A camera|microphone foreground service throws on API 34+ without these permissions.
+      val (context, _) = captureContext()
       val tracker = HeartbeatTracker()
       heartbeats = tracker
       PipelineService.heartbeatListener = { n, sentAt ->
@@ -114,11 +118,24 @@ class UnmaskPipelineModule : Module() {
       PipelineService.heartbeatListener = null
       PipelineService.stop(context)
       val summary = heartbeats?.summary() ?: HeartbeatTracker.Summary(0, 0, 0)
-      mapOf("sent" to summary.sent, "acked" to summary.acked, "maxLatencyMs" to summary.maxLatencyMs)
+      mapOf(
+        "sent" to summary.sent, "acked" to summary.acked, "maxLatencyMs" to summary.maxLatencyMs,
+        "serviceError" to PipelineService.lastStartError,
+      )
     }
 
+    // JS reload or app teardown: release everything a spike left running. The new module instance
+    // starts with no handles, so anything not stopped here would keep the camera, mic or model
+    // busy with no way to stop it. Decision: the service does not outlive the module (Task 11
+    // revisits this for real monitoring).
     OnDestroy {
       PipelineService.heartbeatListener = null
+      appContext.reactContext?.let { PipelineService.stop(it) }
+      inference?.shutdown()
+      soak?.let { spike ->
+        soak = null
+        CoroutineScope(Dispatchers.Default).launch { runCatching { spike.stop() } }
+      }
     }
   }
 }

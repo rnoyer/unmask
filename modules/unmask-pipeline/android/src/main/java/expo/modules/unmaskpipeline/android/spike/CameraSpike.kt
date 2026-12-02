@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import expo.modules.unmaskpipeline.core.eventRateHz
 
 /**
  * Spike S1 (native plan Task 2). Binds CameraX Preview (whose surface is an H.264 encoder's input)
@@ -67,13 +68,15 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
     val analysisHeight: Int,
     val videoSamples: Int,
     val audioSamples: Int,
-    val durationS: Int,
+    /** Measured between the first and last frame (start-up/bind time excluded); NaN if < 2. */
+    val analysisFps: Double,
+    val videoFps: Double,
   ) {
     fun toMap(): Map<String, Any> = mapOf(
       "file" to file, "width" to width, "height" to height, "rotationDegrees" to rotationDegrees,
       "analysisFrames" to analysisFrames, "analysisWidth" to analysisWidth,
-      "analysisHeight" to analysisHeight, "analysisFps" to analysisFrames.toDouble() / durationS,
-      "videoSamples" to videoSamples, "videoFps" to videoSamples.toDouble() / durationS,
+      "analysisHeight" to analysisHeight, "analysisFps" to analysisFps,
+      "videoSamples" to videoSamples, "videoFps" to videoFps,
       "audioSamples" to audioSamples,
     )
   }
@@ -103,7 +106,10 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
   private var videoSize = Size(0, 0)
   private val videoEos = CountDownLatch(1)
   private var audioThread: Thread? = null
-  private var startedAtMs = 0L
+  @Volatile private var firstAnalysisMs = 0L
+  @Volatile private var lastAnalysisMs = 0L
+  private var firstVideoMs = 0L
+  private var lastVideoMs = 0L
 
   /** First pts per track and the monotonic time it arrived: each track is rebased onto that clock. */
   private val sessionStartUs = System.nanoTime() / 1000
@@ -116,9 +122,18 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
     return stop()
   }
 
+  /** On failure, everything already started is released (via [stop]) and the error rethrown. */
   suspend fun start(options: Options) {
+    try {
+      startInternal(options)
+    } catch (e: Throwable) {
+      runCatching { stop() }
+      throw e
+    }
+  }
+
+  private suspend fun startInternal(options: Options) {
     this.options = options
-    startedAtMs = SystemClock.elapsedRealtime()
     if (options.mux) {
       val outDir = File(context.filesDir, "spikes").apply { mkdirs() }
       val file = File(outDir, "s1.mp4").apply { delete() }
@@ -145,6 +160,11 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
         .build()
 
       if (options.encoders) preview.setSurfaceProvider(ContextCompat.getMainExecutor(context)) { request ->
+        if (videoEncoder != null) {
+          // CameraX re-requested the surface: keep the one encoder this spike owns.
+          request.willNotProvideSurface()
+          return@setSurfaceProvider
+        }
         val size = request.resolution
         videoSize = size
         request.setTransformationInfoListener(ContextCompat.getMainExecutor(context)) { info ->
@@ -171,7 +191,9 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
         .build()
       analysis.setAnalyzer(analysisExecutor) { image ->
         analysisSize = Size(image.width, image.height)
-        analysisFrames.incrementAndGet()
+        val now = SystemClock.elapsedRealtime()
+        if (analysisFrames.incrementAndGet() == 1) firstAnalysisMs = now
+        lastAnalysisMs = now
         try {
           options.analyzer?.invoke(image)
         } finally {
@@ -200,26 +222,30 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
   suspend fun stop(): Result {
     recording = false
     provider?.let { p -> withContext(Dispatchers.Main) { p.unbindAll() } }
-    videoEncoder?.signalEndOfInputStream()
+    runCatching { videoEncoder?.signalEndOfInputStream() }
     withContext(Dispatchers.IO) {
       audioThread?.join(5000)
       if (videoEncoder != null) videoEos.await(5, TimeUnit.SECONDS)
+      // Wait for an analyzer call still in flight (e.g. a model run) before callers release
+      // what it uses.
+      analysisExecutor.shutdown()
+      analysisExecutor.awaitTermination(5, TimeUnit.SECONDS)
     }
-    videoEncoder?.stop()
+    runCatching { videoEncoder?.stop() }
     videoEncoder?.release()
     encoderThread?.quitSafely()
-    analysisExecutor.shutdown()
     synchronized(muxerLock) {
-      if (muxerStarted) muxer?.stop()
+      if (muxerStarted) runCatching { muxer?.stop() }
       muxer?.release()
       muxer = null
     }
-    val durationS = ((SystemClock.elapsedRealtime() - startedAtMs) / 1000).toInt().coerceAtLeast(1)
+    val videoFps = synchronized(muxerLock) { eventRateHz(videoSamples.get(), firstVideoMs, lastVideoMs) }
     return Result(
       file = outFile?.absolutePath ?: "", width = videoSize.width, height = videoSize.height,
       rotationDegrees = rotationDegrees, analysisFrames = analysisFrames.get(),
       analysisWidth = analysisSize.width, analysisHeight = analysisSize.height,
-      videoSamples = videoSamples.get(), audioSamples = audioSamples.get(), durationS = durationS,
+      videoSamples = videoSamples.get(), audioSamples = audioSamples.get(),
+      analysisFps = eventRateHz(analysisFrames.get(), firstAnalysisMs, lastAnalysisMs), videoFps = videoFps,
     )
   }
 
@@ -289,7 +315,7 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
     synchronized(muxerLock) {
       if (muxer == null && !options.mux) {
         // Discard mode (S4): the encoders run, output is only counted.
-        if (isVideo) videoSamples.incrementAndGet() else audioSamples.incrementAndGet()
+        if (isVideo) countVideoSample() else audioSamples.incrementAndGet()
         return
       }
       if (!muxerStarted) return
@@ -306,8 +332,15 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
       val pts = info.presentationTimeUs - base.first + (base.second - sessionStartUs)
       val out = MediaCodec.BufferInfo().apply { set(info.offset, info.size, pts, info.flags) }
       muxer?.writeSampleData(if (isVideo) videoTrack else audioTrack, buffer, out)
-      if (isVideo) videoSamples.incrementAndGet() else audioSamples.incrementAndGet()
+      if (isVideo) countVideoSample() else audioSamples.incrementAndGet()
     }
+  }
+
+  /** Call with [muxerLock] held. */
+  private fun countVideoSample() {
+    val now = SystemClock.elapsedRealtime()
+    if (videoSamples.incrementAndGet() == 1) firstVideoMs = now
+    lastVideoMs = now
   }
 
   private inner class AudioCapture {

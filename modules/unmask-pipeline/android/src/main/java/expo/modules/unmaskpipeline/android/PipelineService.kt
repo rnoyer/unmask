@@ -30,6 +30,9 @@ class PipelineService : LifecycleService() {
     /** Called on the service's own thread with (n, sentAt = elapsedRealtime ms). */
     @Volatile var heartbeatListener: ((Int, Long) -> Unit)? = null
 
+    /** Why the last start failed (e.g. missing permission, background start), or null. */
+    @Volatile var lastStartError: String? = null
+
     fun start(context: Context, intervalMs: Int) {
       val intent = Intent(context, PipelineService::class.java).putExtra(EXTRA_INTERVAL_MS, intervalMs)
       ContextCompat.startForegroundService(context, intent)
@@ -45,7 +48,16 @@ class PipelineService : LifecycleService() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     super.onStartCommand(intent, flags, startId)
-    startInForeground()
+    try {
+      startInForeground()
+      lastStartError = null
+    } catch (e: Exception) {
+      // SecurityException (missing CAMERA/RECORD_AUDIO on API 34+) or
+      // ForegroundServiceStartNotAllowedException (background start): fail without crashing the app.
+      lastStartError = e.toString()
+      stopSelf()
+      return START_NOT_STICKY
+    }
     if (thread == null) {
       val intervalMs = (intent?.getIntExtra(EXTRA_INTERVAL_MS, 1000) ?: 1000).toLong()
       wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)

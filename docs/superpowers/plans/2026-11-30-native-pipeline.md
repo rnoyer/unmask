@@ -413,9 +413,10 @@ Data flow:
   3. `/stream.mjpeg` opens in a PC browser.
   4. With `startClip`/`finishClip(true)` driven by the spikes screen buttons, `/api/clips` lists a clip that plays with sound.
   5. `finishClip(false)` leaves no file in `files/clips/`.
-  6. Screen off for 10 min: `/api/status` stays reachable.
+  6. Screen off for 10 min: `/api/status` stays reachable, **and capture keeps running**: the analysis fps and the detection rate after 10 min are > 0 and within 20 % of the screen-on values (the camera must be bound to the service's `LifecycleOwner`, not the activity; no spike covered this — review finding, 2026-12-02).
   7. 1 h run: record the temperature into the checklist.
 - [ ] **Step 3:** Run the checklist on the A50 (items 1–6) and tick it in the file.
+  - Patterns to keep from the Task 1–5 review: `start()` releases partial state on failure; the module's `OnDestroy` stops everything it started; `startForeground` failures are caught (no app crash); models are created and run on the same thread; notifications are optional when asking for permissions; ship a monochrome small-icon drawable.
 - [ ] **Step 4:** Commit with `git commit -m "feat(native): pipeline service and JS bridge"` (after `git add`).
 
 ---
