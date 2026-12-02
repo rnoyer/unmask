@@ -14,6 +14,8 @@ const S2_MODELS = [320, 416].flatMap((imgsz) =>
 const S2_ACCELERATORS: Accelerator[] = ['CPU', 'GPU'];
 const S2_RUNS = 200;
 const S2_SUSTAINED_HZ = 5;
+// Spike S4 model: the S2 choice (provisional until the A50 runs: probe-320 CPU, see docs/spikes/S2.md).
+const S4_MODEL = { file: 'probe-320.tflite', imgsz: 320, accelerator: 'CPU' as Accelerator };
 
 function readDeviceInfo(): string {
   try {
@@ -89,6 +91,41 @@ function S2Sustained() {
   );
 }
 
+// Spike S3: ack every heartbeat straight from the listener (no JS timers involved).
+let heartbeatSubscription: { remove: () => void } | null = null;
+
+async function startS3() {
+  const permission = await UnmaskPipeline.requestCapturePermissionsAsync();
+  if (!permission.granted) throw new Error(`permissions not granted (${permission.status})`);
+  heartbeatSubscription?.remove();
+  heartbeatSubscription = UnmaskPipeline.addListener('onHeartbeat', ({ n }) => UnmaskPipeline.ackHeartbeat(n));
+  UnmaskPipeline.startHeartbeat(1000);
+  console.log('[S3] heartbeat started');
+  return 'heartbeat started (1 s)';
+}
+
+async function stopS3() {
+  heartbeatSubscription?.remove();
+  heartbeatSubscription = null;
+  const summary = UnmaskPipeline.stopHeartbeat();
+  console.log(`[S3] ${JSON.stringify(summary)}`);
+  return summary;
+}
+
+async function startS4(encodersAlwaysOn: boolean) {
+  const permission = await UnmaskPipeline.requestCapturePermissionsAsync();
+  if (!permission.granted) throw new Error(`permissions not granted (${permission.status})`);
+  await UnmaskPipeline.startSoak(encodersAlwaysOn, S4_MODEL.file, S4_MODEL.accelerator, S4_MODEL.imgsz);
+  console.log(`[S4] soak started encodersAlwaysOn=${encodersAlwaysOn}`);
+  return `soak started (encoders ${encodersAlwaysOn ? 'on' : 'off'}, ${S4_MODEL.file} ${S4_MODEL.accelerator})`;
+}
+
+async function stopS4() {
+  const result = await UnmaskPipeline.stopSoak();
+  console.log(`[S4] ${JSON.stringify(result)}`);
+  return result;
+}
+
 export default function SpikesScreen() {
   const [deviceInfo] = useState(readDeviceInfo);
   return (
@@ -100,6 +137,11 @@ export default function SpikesScreen() {
       <Spike title="S1 camera 10 s" run={runS1} />
       <Spike title="S2 benchmark all" run={runS2All} />
       <S2Sustained />
+      <Spike title="S3 heartbeat start" run={startS3} />
+      <Spike title="S3 heartbeat stop" run={stopS3} />
+      <Spike title="S4 soak start encoders on" run={() => startS4(true)} />
+      <Spike title="S4 soak start encoders off" run={() => startS4(false)} />
+      <Spike title="S4 soak stop" run={stopS4} />
     </ScrollView>
   );
 }

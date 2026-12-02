@@ -52,5 +52,29 @@ export type SustainedInferenceResult = {
   error: string | null;
 };
 
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- events arrive with the pipeline (Task 11)
-export type UnmaskPipelineModuleEvents = {};
+/** Spike S4 soak result. cpuPctMean is % of one core. */
+export type SoakResult = {
+  minutes: number;
+  encodersAlwaysOn: boolean;
+  tempStartC: number;
+  tempEndC: number;
+  tempMaxC: number;
+  batteryStartPct: number;
+  batteryEndPct: number;
+  cpuPctMean: number;
+  inferences: number;
+  inferenceHz: number;
+  analysisFrames: number;
+  videoSamples: number;
+  audioSamples: number;
+  error: string | null;
+};
+
+/** Spike S3 heartbeat; `sentAt` is SystemClock.elapsedRealtime() ms. */
+export type HeartbeatEvent = { n: number; sentAt: number };
+
+export type HeartbeatSummary = { sent: number; acked: number; maxLatencyMs: number };
+
+export type UnmaskPipelineModuleEvents = {
+  onHeartbeat: (event: HeartbeatEvent) => void;
+};
