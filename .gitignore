@@ -57,3 +57,7 @@ ml/exports/**
 !ml/exports/*/manifest.json
 ml/.env
 *.pt
+
+# local Expo module build outputs
+modules/*/android/build/
+modules/*/android/.gradle/

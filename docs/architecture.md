@@ -12,6 +12,7 @@ the LAN. Nothing goes to the cloud.
 ## 2. Goals, non-goals, anti-goals
 
 **Goals**
+
 - Android app (test device: Samsung Galaxy A50, Android 11 / API 30) running a fine-tuned
   YOLO26 model on the live camera feed.
 - Recordings include **sound** (video + audio).
@@ -22,12 +23,14 @@ the LAN. Nothing goes to the cloud.
   file), so detection can be tested on a PC.
 
 **Non-goals (for now)**
+
 - Notifications (planned for later).
 - Dashboard authentication (LAN only, explicitly not needed).
 - iOS.
 - Face recognition / identification. The app records; the user identifies.
 
 **Anti-goals** (failure even if it technically works)
+
 - Missing the depositor's face because recording started too late.
 - Filling storage or overheating the phone during 24/7 operation.
 - Keeping clips of every passer-by (clips are discarded when no bag is left).
@@ -43,14 +46,14 @@ the LAN. Nothing goes to the cloud.
 
 ## 4. Approaches considered
 
-| | Approach | Verdict |
-|---|---|---|
-| A | VisionCamera v5 + react-native-fast-tflite frame processor + custom plugins for the encoder and HTTP server | Rejected. VisionCamera has no pre-roll/ring buffer, so a custom encoder is needed anyway, and it stacks several frame consumers on a weak device. |
-| **B** | **One local Expo module in Kotlin owns camera → encoder → inference → HTTP server. JS gets detections and status only. Event logic in shared TypeScript.** | **Chosen by the user.** One owner of the camera pipeline, stable 24/7, logic testable without a phone. |
+|       | Approach                                                                                                                                                   | Verdict                                                                                                                                           |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A     | VisionCamera v5 + react-native-fast-tflite frame processor + custom plugins for the encoder and HTTP server                                                | Rejected. VisionCamera has no pre-roll/ring buffer, so a custom encoder is needed anyway, and it stacks several frame consumers on a weak device. |
+| **B** | **One local Expo module in Kotlin owns camera → encoder → inference → HTTP server. JS gets detections and status only. Event logic in shared TypeScript.** | **Chosen by the user.** One owner of the camera pipeline, stable 24/7, logic testable without a phone.                                            |
 
 ## 5. The event: "a bag was deposited"
 
-Decided with the user; items marked *(builder call)* are defaults I chose that can be changed.
+Decided with the user; items marked _(builder call)_ are defaults I chose that can be changed.
 
 ```
             person in area ≥ personConfirm (1 s)
@@ -67,19 +70,19 @@ Decided with the user; items marked *(builder call)* are defaults I chose that c
 ```
 
 - **Snapshot:** while IDLE, the set of bags in the area is updated continuously. It is
-  frozen the moment a person *enters* the area, so it reflects the area *before* their
+  frozen the moment a person _enters_ the area, so it reflects the area _before_ their
   arrival.
 - **New bag:** a bag detection in the area that does not match (IoU below a threshold,
-  *builder call* 0.3) any bag in the snapshot, seen for ≥ `bagStable`.
+  _builder call_ 0.3) any bag in the snapshot, seen for ≥ `bagStable`.
 - **Several people:** one recording covers all of them. The decision happens when the
   last person leaves.
-- **Clip bounds:** [pre-roll, if enabled] + time in the area + `tail` (*builder call*,
+- **Clip bounds:** [pre-roll, if enabled] + time in the area + `tail` (_builder call_,
   default 5 s) after the decision. The total is capped at `maxClipLength` (default 60 s).
-  If the cap is hit while people are still in the area, the clip is kept *(builder call:
-  someone lingering at the door counts as suspicious)*. That clip ends and the next one
+  If the cap is hit while people are still in the area, the clip is kept _(builder call:
+  someone lingering at the door counts as suspicious)_. That clip ends and the next one
   starts at once.
 - **"In the area":** the bottom-centre point of the bounding box (the feet / where the
-  bag rests) is inside the user's area *(builder call)*, edges included.
+  bag rests) is inside the user's area _(builder call)_, edges included.
 - **The area** is an axis-aligned rectangle in normalised coordinates. It defaults to the
   **whole image**. In the web dashboard the user can drag a smaller rectangle or square
   with the mouse.
@@ -129,7 +132,7 @@ replaying scripted detection sequences.
 Scaffolded with `create-expo-module --local`. Responsibilities:
 
 - **Camera (CameraX 1.7.x):** two streams only. **PRIV** feeds the encoder's input surface
-  (720p, ~15 fps, *builder call*). A small **YUV** `ImageAnalysis` stream (e.g. 640×480)
+  (720p, ~15 fps, _builder call_). A small **YUV** `ImageAnalysis` stream (e.g. 640×480)
   is used for inference and the preview. CameraX guarantees PRIV + YUV at preview size on
   every hardware level. The A50's actual level must be checked in Spike S1. The phone
   screen shows no camera preview, which saves power.
@@ -138,14 +141,14 @@ Scaffolded with `create-expo-module --local`. Responsibilities:
   time-bounded ring buffer that always starts at a keyframe. Estimate at 2 Mbit/s: about
   2.5 MB of RAM for 10 s. When pre-roll is off, the encoder starts on `startClip`.
   Pattern: Grafika `CircularEncoder`.
-- **Audio:** AudioRecord (mono, 44.1 kHz *(builder call)*) → MediaCodec AAC-LC
+- **Audio:** AudioRecord (mono, 44.1 kHz _(builder call)_) → MediaCodec AAC-LC
   (~64 kbit/s). Audio samples go into the same time-bounded ring buffer as video (about
   80 KB for 10 s). Needs the `RECORD_AUDIO` permission and the foreground service type
   `camera|microphone`.
 - **ClipWriter:** MediaMuxer → MP4 with a video track and an audio track, timestamps
   aligned on the first video keyframe, in app-private storage (`files/clips/`). It writes to a
   temp file and renames it on keep, or deletes it on discard.
-- **Inference:** LiteRT 2.4.1 `CompiledModel` running YOLO26n. The export is `.tflite`
+- **Inference:** LiteRT 2.4.1 `CompiledModel` running YOLO26n (compiled with `-Xskip-metadata-version-check`: LiteRT is built with Kotlin 2.4, RN 0.88 uses 2.2; see `modules/unmask-pipeline/README.md`). The export is `.tflite`
   with an **NCHW** float32 RGB 0–1 input, and input size 320 or 416.
   - **Variants:** FP32, `w8a32` (dynamic INT8) or static INT8. There is no separate FP16
     LiteRT export. All of these are decided by the S2 benchmark.
@@ -164,7 +167,7 @@ Scaffolded with `create-expo-module --local`. Responsibilities:
   - **Layout detection:** the layout is read from the model manifest written by `ml/`.
 - **Preview frames:** the latest YUV frame is compressed to JPEG at a low rate (about
   2–5 fps) only while a dashboard client is connected.
-- **HTTP server:** Ktor server CIO **3.3.3** on port 8080 *(builder call)*.
+- **HTTP server:** Ktor server CIO **3.3.3** on port 8080 _(builder call)_.
   - It is pinned to 3.3.x because Ktor 3.6 is built with Kotlin 2.3, while the RN 0.88
     toolchain is Kotlin 2.2.0.
   - It serves the dashboard's static files from the APK assets through a small custom
@@ -201,7 +204,7 @@ Scaffolded with `create-expo-module --local`. Responsibilities:
   dashboard and the native side via JSON.
 - `detection/`: the `Detection` type and YOLO output decoding for the web/ONNX path. ONNX
   is exported with `nms=False`, which gives `(1, 300, 6)` rows of `x1, y1, x2, y2, score,
-  class` in input pixels.
+class` in input pixels.
 - `api/`: TypeScript types for the JSON contract in §6.3.1.
 - The engine uses **no JS timers**. It only advances on detection frames, so throttled
   background timers can't stall it.
@@ -215,21 +218,21 @@ verified in Spike S3.
 
 ### 6.3 LAN API (served by the phone)
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/` | Dashboard (static web export) |
-| GET | `/api/status` | Pipeline state, fps, inference ms, temperature, free storage |
-| GET/PUT | `/api/settings` | Read/update settings (validated against the shared schema) |
-| GET | `/api/clips` | List kept clips (id, start time, duration, size, thumbnail) |
-| GET | `/api/clips/:id` | Download MP4 |
-| DELETE | `/api/clips/:id` | Delete a clip |
-| GET | `/stream.mjpeg` | Live preview (MJPEG) |
-| WS | `/ws` | Live detections + engine state (for drawing overlays client-side) |
+| Method  | Path             | Purpose                                                           |
+| ------- | ---------------- | ----------------------------------------------------------------- |
+| GET     | `/`              | Dashboard (static web export)                                     |
+| GET     | `/api/status`    | Pipeline state, fps, inference ms, temperature, free storage      |
+| GET/PUT | `/api/settings`  | Read/update settings (validated against the shared schema)        |
+| GET     | `/api/clips`     | List kept clips (id, start time, duration, size, thumbnail)       |
+| GET     | `/api/clips/:id` | Download MP4                                                      |
+| DELETE  | `/api/clips/:id` | Delete a clip                                                     |
+| GET     | `/stream.mjpeg`  | Live preview (MJPEG)                                              |
+| WS      | `/ws`            | Live detections + engine state (for drawing overlays client-side) |
 
 Also: `GET /api/clips/:id/thumbnail.jpg`. The exact JSON shapes go in §6.3.1, which plan 2
 Task 6 adds after the spikes.
 
-Storage guard *(builder call)*: when free space drops below 1 GB, the oldest clips are
+Storage guard _(builder call)_: when free space drops below 1 GB, the oldest clips are
 deleted first, and the dashboard shows a warning. A clip being written is never deleted.
 
 ### 6.4 Dashboard + web test mode (one Expo web bundle)
@@ -250,6 +253,7 @@ deleted first, and the dashboard shows a warning. A clip being written is never 
 
     Pre-roll uses two or three staggered MediaRecorders, which gives between `preRoll`
     and 2×`preRoll` of footage before the trigger. Test-mode clips are kept in memory.
+
 - Screens: Live (video + area editor: drag a rectangle over the image with the mouse, whole image by default + detection
   overlay), Settings, Recordings (list + download + delete).
 - On the phone itself, the RN screens are minimal: monitoring status, dashboard URL/IP,
@@ -290,18 +294,19 @@ deleted first, and the dashboard shows a warning. A clip being written is never 
 
 ## 7. Testing strategy (TDD)
 
-| Layer | Tool | What |
-|---|---|---|
-| Shared TS core | Jest (jest-expo) | Event-engine scenarios (person passes with bag → discard; leaves bag → keep; bag pre-existing → discard; two people; lingering cap), geometry, settings schema |
-| RN/web UI | React Native Testing Library | Area editor, settings form, recordings list |
-| Kotlin | JUnit + Robolectric where possible | Ring buffer (keyframe start, time bound, audio/video alignment), YOLO postprocessing, HTTP routes (Ktor test host), storage guard |
-| ML | pytest | Label remapping, dataset curation, export sanity (output shape, known-image detection) |
-| On device | Benchmark harness screen + manual checklist | fps, inference ms per delegate, CPU/RAM, temperature over 1 h, pre-roll cost |
-| Web end-to-end | Playwright *(builder call)* | Test mode with a recorded video file → expected kept/discarded clips |
+| Layer          | Tool                                        | What                                                                                                                                                           |
+| -------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shared TS core | Jest (jest-expo)                            | Event-engine scenarios (person passes with bag → discard; leaves bag → keep; bag pre-existing → discard; two people; lingering cap), geometry, settings schema |
+| RN/web UI      | React Native Testing Library                | Area editor, settings form, recordings list                                                                                                                    |
+| Kotlin         | JUnit + Robolectric where possible          | Ring buffer (keyframe start, time bound, audio/video alignment), YOLO postprocessing, HTTP routes (Ktor test host), storage guard                              |
+| ML             | pytest                                      | Label remapping, dataset curation, export sanity (output shape, known-image detection)                                                                         |
+| On device      | Benchmark harness screen + manual checklist | fps, inference ms per delegate, CPU/RAM, temperature over 1 h, pre-roll cost                                                                                   |
+| Web end-to-end | Playwright _(builder call)_                 | Test mode with a recorded video file → expected kept/discarded clips                                                                                           |
 
 ## 8. Spikes before committing (on the A50)
 
 Implementation plans: `docs/superpowers/plans/2026-11-30-*.md`. Global order:
+
 1. ML plan Tasks 1–2: the export probe with pretrained weights.
 2. The shared TS core.
 3. The native pipeline, which includes these spikes.
@@ -323,4 +328,4 @@ The rest of the ML plan runs in parallel. Each spike's results go in
 
 Exact resolutions and bitrates, the IoU threshold, port number, thumbnail generation,
 dashboard visual design, and the file layout inside `modules/` and `src/`. Everything here
-marked *(builder call)* can be changed without revisiting this document.
+marked _(builder call)_ can be changed without revisiting this document.

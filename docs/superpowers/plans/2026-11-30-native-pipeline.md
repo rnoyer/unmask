@@ -28,6 +28,8 @@
   - Permissions and the service are declared in the module's own `AndroidManifest.xml`, which is merged into the app at build time.
 - **Toolchain** (from `node_modules/react-native/gradle/libs.versions.toml`): minSdk 24, targetSdk 36, compileSdk 37, Kotlin 2.2.0, AGP 9.2.1, NDK 27.1.12297006.
   - The dev PC has SDK platforms 36 and 36.1 only. **Platform `android-37` must be installed** (Task 1).
+    - _Task 1 finding:_ Gradle installed `android-37` itself on the first build (licences already accepted).
+  - **LiteRT needs `-Xskip-metadata-version-check`** (Task 1 finding, set in the module's `build.gradle`): LiteRT 2.3.0+ is built with Kotlin 2.4 and the Kotlin 2.2.0 compiler rejects its metadata; LiteRT 2.2.0 is unusable under AGP 9 (duplicate namespace). Gradle module project: `:unmask-pipeline`.
 - **Dependency versions, verified on Maven 2026-11-30.** Choose library versions whose Kotlin stdlib is 2.2.x or lower: Ktor 3.6.x is built with Kotlin 2.3.21, so we pin Ktor 3.3.3, which is built with 2.2.21.
 
   | Group | Artifacts | Version |
