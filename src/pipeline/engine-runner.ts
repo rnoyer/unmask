@@ -47,6 +47,13 @@ export function createEngineRunner(native: PipelineNative, getSettings: () => Se
     safely('reportEnginePhase', () => native.reportEnginePhase(state.phase, t));
   };
 
+  const stop = (t: number) => {
+    const r = stopEngine(state, t);
+    state = r.state;
+    execute(r.commands);
+    reportPhase(t);
+  };
+
   return {
     onDetections(e: NativeDetectionsEvent) {
       const frame = toFrame(e);
@@ -56,18 +63,11 @@ export function createEngineRunner(native: PipelineNative, getSettings: () => Se
       execute(r.commands);
       reportPhase(frame.t);
     },
-    stop(t: number) {
-      const r = stopEngine(state, t);
-      state = r.state;
-      execute(r.commands);
-      reportPhase(t);
-    },
+    stop,
     /**
      * Camera switch: finish an open clip as "stopped" (a no-op natively if native already closed
      * it), report idle, and go on with a fresh engine (its snapshot belongs to the old camera).
      */
-    restart(t: number) {
-      this.stop(t);
-    },
+    restart: stop,
   };
 }

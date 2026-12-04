@@ -38,6 +38,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -170,22 +171,27 @@ class MonitoringPipeline(
     if (state != "running") return
     val wanted = wantedCameraId()
     val previous = activeCameraId ?: return
-    if (wanted == previous) return
+    // A camera that failed is not retried on every settings change, only after cameraId changes.
+    if (wanted == previous || wanted == failedCameraId) return
     Log.i(TAG, "switching camera $previous → $wanted")
     recorder.resetForNewCamera()
     runCatching { camera.stop() }
     try {
       camera = newCamera(wanted)
       camera.start()
+      error = null
     } catch (e: Exception) {
-      // Re-review #2: never leave a "running" pipeline without a camera. Go back to the previous one.
+      if (e is CancellationException) throw e // Stop during a switch is not a camera failure
+      // Never leave a "running" pipeline without a camera: go back to the previous one.
       Log.e(TAG, "camera $wanted failed to start; back to $previous", e)
+      failedCameraId = wanted
       runCatching { camera.stop() }
       try {
         camera = newCamera(previous)
         camera.start()
-        error = "camera $wanted failed: ${e.message ?: e}"
+        error = "camera $wanted failed, using $previous: ${e.message ?: e}"
       } catch (e2: Exception) {
+        if (e2 is CancellationException) throw e2
         Log.e(TAG, "camera $previous failed to restart", e2)
         state = "error"
         error = "camera failed: ${e2.message ?: e2}"
@@ -228,7 +234,9 @@ class MonitoringPipeline(
   /** JS has validated and persisted-on-request: persist and apply. */
   fun applySettingsJson(json: String) {
     store.put(json)
-    settings = parseNativeSettings(json)
+    val next = parseNativeSettings(json)
+    if (next.cameraId != settings.cameraId) failedCameraId = null
+    settings = next
     limiter.targetHz = settings.inferenceRate
     scope.launch {
       control.withLock {
@@ -367,6 +375,8 @@ class MonitoringPipeline(
 
   private val cameras: List<CameraDescription> by lazy { listCameras(context) }
   @Volatile private var activeCameraId: String? = null
+  /** The resolved camera id whose switch failed; cleared when the cameraId setting changes. */
+  @Volatile private var failedCameraId: String? = null
 
   private val statusProvider = object : StatusProvider {
     override fun statusJson() = this@MonitoringPipeline.statusJson()

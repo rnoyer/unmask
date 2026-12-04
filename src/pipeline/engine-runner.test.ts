@@ -92,3 +92,10 @@ test('restart finishes a recording clip, reports idle, then runs a fresh engine 
   for (const e of asEvents(timeline(2000, () => [PERSON])).map((e) => ({ ...e, t: e.t + 3000 }))) runner.onDetections(e);
   expect(native.clipCalls().at(-1)).toEqual(['startClip', true]);
 });
+
+test('restart while idle calls nothing native', () => {
+  const native = new FakeNative();
+  const { restart } = createEngineRunner(native, () => SETTINGS);
+  restart(100); // also works detached from the runner object
+  expect(native.calls).toEqual([]);
+});
