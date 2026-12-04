@@ -55,6 +55,9 @@ and 2 (front, fixed focus). `PUT /api/settings {"cameraId":"1"}` → 200, the pi
 camera 1 in ~10 s and detected a person. Front camera: sharp, upright, not mirrored in the live view
 (user, printed text at ~1 m); the saved clip (rotation tag 90°) has the same orientation, audio
 from 0.017 s. The A50 now runs on `cameraId: "1"`.
+After the review fixes (in-service switch, build of 97af196's code): with the display OFF and the
+app in the background, `PUT {"cameraId":"0"}` → 200, "switching camera 1 → 0" in 1.4 s, status
+`running` at 14.8 fps, detections 5 Hz; back to "1" the same way (8 fps in the dark room, 5 Hz).
 
 **Task 12 walk-through (Step 7): deferred** to the trained model. With the COCO probe model and
 backpack/handbag/suitcase standing in for `trash_bag` (phone-only manifest edit, threshold 0.25),
