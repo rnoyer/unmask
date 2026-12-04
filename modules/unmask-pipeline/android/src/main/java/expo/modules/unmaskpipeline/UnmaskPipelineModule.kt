@@ -22,6 +22,7 @@ import expo.modules.unmaskpipeline.android.spike.CameraSpike
 import expo.modules.unmaskpipeline.android.spike.InferenceBenchmark
 import expo.modules.unmaskpipeline.android.spike.SoakSpike
 import expo.modules.unmaskpipeline.core.HeartbeatTracker
+import expo.modules.unmaskpipeline.core.media.SampleRingBuffer
 
 class UnmaskPipelineModule : Module() {
   private var inference: InferenceBenchmark? = null
@@ -66,6 +67,13 @@ class UnmaskPipelineModule : Module() {
     AsyncFunction("runCameraSpike") Coroutine { durationS: Int ->
       val (context, owner) = captureContext()
       CameraSpike(context, owner).run(durationS).toMap()
+    }
+
+    // Native plan Task 8 Step 5: S1 capture through SampleRingBuffer → rebase → Mp4ClipWriter.
+    AsyncFunction("runRingClipSpike") Coroutine { durationS: Int, ringS: Int ->
+      val (context, owner) = captureContext()
+      val ring = SampleRingBuffer(ringS * 1_000_000L)
+      CameraSpike(context, owner).run(durationS, CameraSpike.Options(mux = false, ring = ring)).toMap()
     }
 
     // Spike S4: camera + 5 Hz inference, encoders on (output discarded) or off.

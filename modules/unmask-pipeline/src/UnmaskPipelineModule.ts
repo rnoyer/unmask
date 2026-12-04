@@ -16,6 +16,8 @@ declare class UnmaskPipelineModule extends NativeModule<UnmaskPipelineModuleEven
   getDeviceInfo(): DeviceInfo;
   requestCapturePermissionsAsync(): Promise<PermissionResponse>;
   runCameraSpike(durationS: number): Promise<CameraSpikeResult>;
+  /** Task 8 Step 5: capture via the ring buffer, write its snapshot with Mp4ClipWriter (files/spikes/ring.mp4). */
+  runRingClipSpike(durationS: number, ringS: number): Promise<CameraSpikeResult>;
   runInferenceBenchmark(
     file: string,
     accelerator: Accelerator,

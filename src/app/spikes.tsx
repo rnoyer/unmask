@@ -55,6 +55,13 @@ async function runS1() {
   return UnmaskPipeline.runCameraSpike(10);
 }
 
+// Task 8 Step 5: 15 s of capture through a 10 s ring buffer → files/spikes/ring.mp4.
+async function runRingClip() {
+  const permission = await UnmaskPipeline.requestCapturePermissionsAsync();
+  if (!permission.granted) throw new Error(`permissions not granted (${permission.status})`);
+  return UnmaskPipeline.runRingClipSpike(15, 10);
+}
+
 async function runS2All() {
   const rows: InferenceBenchmarkResult[] = [];
   for (const { file, imgsz } of S2_MODELS) {
@@ -135,6 +142,7 @@ export default function SpikesScreen() {
         {deviceInfo}
       </Text>
       <Spike title="S1 camera 10 s" run={runS1} />
+      <Spike title="Ring clip 15 s" run={runRingClip} />
       <Spike title="S2 benchmark all" run={runS2All} />
       <S2Sustained />
       <Spike title="S3 heartbeat start" run={startS3} />
