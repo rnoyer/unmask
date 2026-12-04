@@ -55,3 +55,8 @@ and 2 (front, fixed focus). `PUT /api/settings {"cameraId":"1"}` → 200, the pi
 camera 1 in ~10 s and detected a person. Front camera: sharp, upright, not mirrored in the live view
 (user, printed text at ~1 m); the saved clip (rotation tag 90°) has the same orientation, audio
 from 0.017 s. The A50 now runs on `cameraId: "1"`.
+
+**Task 12 walk-through (Step 7): deferred** to the trained model. With the COCO probe model and
+backpack/handbag/suitcase standing in for `trash_bag` (phone-only manifest edit, threshold 0.25),
+bags were barely detected (user: "way too bad"); persons were detected up to 0.95. One clip with
+the bag put down was kept as `new_bag`. Test setup reverted (original manifest, threshold 0.4).
