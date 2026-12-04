@@ -14,6 +14,8 @@ import {
 
 declare class UnmaskPipelineModule extends NativeModule<UnmaskPipelineModuleEvents> {
   getDeviceInfo(): DeviceInfo;
+  /** Spike: which camera ids this app can read and open (stop the pipeline first). */
+  probeCameras(): Promise<Record<string, unknown>[]>;
   requestCapturePermissionsAsync(): Promise<PermissionResponse>;
   runCameraSpike(durationS: number): Promise<CameraSpikeResult>;
   /** Task 8 Step 5: capture via the ring buffer, write its snapshot with Mp4ClipWriter (files/spikes/ring.mp4). */

@@ -136,6 +136,12 @@ class UnmaskPipelineModule : Module() {
       ).toJson()
     }
 
+    AsyncFunction("probeCameras") {
+      expo.modules.unmaskpipeline.android.spike.probeCameras(
+        appContext.reactContext ?: throw Exceptions.ReactContextLost(), listOf("20", "23", "50", "52"),
+      )
+    }
+
     Function("getDeviceInfo") {
       readDeviceInfo(appContext.reactContext ?: throw Exceptions.ReactContextLost())
     }

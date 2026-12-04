@@ -165,6 +165,15 @@ export default function SpikesScreen() {
       <Spike title="Clip keep" run={async () => UnmaskPipeline.finishClip(true, 'new_bag')} />
       <Spike title="Clip discard" run={async () => UnmaskPipeline.finishClip(false, 'no_new_bag')} />
       <Spike title="Pipeline stop" run={async () => UnmaskPipeline.stop()} />
+      <Text style={styles.heading}>Cameras</Text>
+      <Spike
+        title="Probe cameras"
+        run={async () => {
+          const r = await UnmaskPipeline.probeCameras();
+          console.log('[CAMS]', JSON.stringify(r));
+          return r;
+        }}
+      />
     </ScrollView>
   );
 }
