@@ -46,3 +46,12 @@ the monitoring screen (`index.tsx` **Start**); clips driven from `/spikes`.
 | 5 | Pass (API): no new clip listed. The `.part` deletion is covered by `ClipFilesTest`; not inspectable on a release build. |
 | 6 | Pass. Screen on: 16.4 fps, detections 5.0 Hz (WS count over 20 s). After 10 min with the display OFF: 16.5 fps, 5.05 Hz, API answering. |
 | 7 | Not run yet. |
+
+**Camera choice (2026-12-04, outside the plan).** The back camera (id 0) stays blurry: continuous
+autofocus (picture, then video mode) settles in `PASSIVE_UNFOCUSED`, lens parked at 1 m, also in
+normal light at 2–5 m (user). Probe: apps can open ids 0, 1, 2 only; the ultra-wide/depth lenses
+(hidden ids 20, 23, 50, 52) answer "Unknown camera ID". `GET /api/cameras` lists 0 (back, AF), 1
+and 2 (front, fixed focus). `PUT /api/settings {"cameraId":"1"}` → 200, the pipeline restarted on
+camera 1 in ~10 s and detected a person. Front camera: sharp, upright, not mirrored in the live view
+(user, printed text at ~1 m); the saved clip (rotation tag 90°) has the same orientation, audio
+from 0.017 s. The A50 now runs on `cameraId: "1"`.
