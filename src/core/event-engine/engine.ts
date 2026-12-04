@@ -88,7 +88,12 @@ export function stepEngine(prev: EngineState, frame: DetectionFrame, settings: S
     case 'deciding':
       if (s.phase === 'recording') {
         if (t - s.clipStart! >= settings.maxClipLengthMs) {
-          finish(true, 'max_length');
+          // Keep a capped clip only if a new bag (not in the snapshot) was seen during it, even
+          // briefly: a bag put down just before the cap must not lose the clip showing it.
+          // Without one it is a long visit with nothing left (user, 2026-12-04). Cost: a
+          // detector that flickers on clutter keeps such clips.
+          const newBagSeen = s.candidates.some((c) => c.lastSeen >= s.clipStart!);
+          finish(newBagSeen, 'max_length');
           if (persons.length === 0 && t - s.lastPersonT! > TRACK_GAP_MS) {
             // Everyone already left: no back-to-back clip with nobody in it.
             // Cost: with pre-roll off at ≤ 1 fps, a person missed for > 1 s at

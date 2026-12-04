@@ -8,14 +8,40 @@ const F = (t: number, keep: boolean, reason: FinishReason): EngineCommand => ({ 
 const when = (cond: boolean, d: Detection) => (cond ? [d] : []);
 const leavesBag = (t: number) => [...when(between(t, 0, 4800), PERSON), ...when(between(t, 3000, 30000), BAG)];
 
-test('lingering person hits the cap → keep, next clip starts without pre-roll', () => {
+test('lingering person, no new bag, hits the cap → discard, next clip starts without pre-roll', () => {
   const r = run(timeline(80000, (t) => when(between(t, 0, 69800), PERSON)));
-  expect(r.commands).toEqual([S(1000, true), F(51000, true, 'max_length'), S(51000, false), F(71800, false, 'no_new_bag')]);
+  expect(r.commands).toEqual([S(1000, true), F(51000, false, 'max_length'), S(51000, false), F(71800, false, 'no_new_bag')]);
 });
 
 test('cap without pre-roll counts from startClip', () => {
   const r = run(timeline(80000, (t) => when(between(t, 0, 69800), PERSON)), { ...SETTINGS, preRollEnabled: false });
-  expect(r.commands).toEqual([S(1000, false), F(61000, true, 'max_length'), S(61000, false), F(71800, false, 'no_new_bag')]);
+  expect(r.commands).toEqual([S(1000, false), F(61000, false, 'max_length'), S(61000, false), F(71800, false, 'no_new_bag')]);
+});
+
+describe('cap keeps a clip only with a new bag (user, 2026-12-04)', () => {
+  const lingering = (t: number) => when(between(t, 0, 69800), PERSON);
+
+  test('new bag seen during the clip → keep', () => {
+    const r = run(timeline(80000, (t) => [...lingering(t), ...when(between(t, 20000, 80000), BAG)]));
+    expect(r.commands.slice(0, 3)).toEqual([S(1000, true), F(51000, true, 'max_length'), S(51000, false)]);
+  });
+
+  test('bag put down just before the cap (not yet stable) → keep', () => {
+    const r = run(timeline(80000, (t) => [...lingering(t), ...when(between(t, 50400, 80000), BAG)]));
+    expect(r.commands.slice(0, 2)).toEqual([S(1000, true), F(51000, true, 'max_length')]);
+  });
+
+  test('bag that was there before the visit → discard', () => {
+    const r = run(
+      timeline(80000, (t) => [...when(between(t, 2000, 69800), PERSON), BAG]),
+    );
+    expect(r.commands.slice(0, 2)).toEqual([S(3000, true), F(53000, false, 'max_length')]);
+  });
+
+  test('new bag seen only in the previous clip → this clip is discarded', () => {
+    const r = run(timeline(130000, (t) => [...when(between(t, 0, 119800), PERSON), ...when(between(t, 20000, 30000), BAG)]));
+    expect(r.commands.slice(0, 4)).toEqual([S(1000, true), F(51000, true, 'max_length'), S(51000, false), F(111000, false, 'max_length')]);
+  });
 });
 
 test('cap cuts the tail short', () => {
@@ -75,12 +101,12 @@ describe('review fixes', () => {
       timeline(30000, (t) => (between(t, 10000, 10800) ? null : when(between(t, 0, 9600), PERSON))),
       { ...SETTINGS, maxClipLengthMs: 20000 },
     );
-    expect(r.commands).toEqual([S(1000, true), F(11000, true, 'max_length')]);
+    expect(r.commands).toEqual([S(1000, true), F(11000, false, 'max_length')]);
   });
 
-  test('cap hit after everyone left keeps the clip without opening an empty one', () => {
+  test('cap hit after everyone left (no new bag) discards the clip without opening an empty one', () => {
     const r = run(timeline(30000, (t) => when(between(t, 0, 9800), PERSON)), { ...SETTINGS, maxClipLengthMs: 20000 });
-    expect(r.commands).toEqual([S(1000, true), F(11000, true, 'max_length')]);
+    expect(r.commands).toEqual([S(1000, true), F(11000, false, 'max_length')]);
     expect(r.phaseAt(11000)).toBe('idle');
   });
 

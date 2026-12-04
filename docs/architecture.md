@@ -78,9 +78,10 @@ Decided with the user; items marked _(builder call)_ are defaults I chose that c
   last person leaves.
 - **Clip bounds:** [pre-roll, if enabled] + time in the area + `tail` (_builder call_,
   default 5 s) after the decision. The total is capped at `maxClipLength` (default 60 s).
-  If the cap is hit while people are still in the area, the clip is kept _(builder call:
-  someone lingering at the door counts as suspicious)_. That clip ends and the next one
-  starts at once.
+  When the cap is hit, the clip is kept only if a new bag (one not in the snapshot) was
+  seen during it, even briefly; otherwise it is discarded (user decision 2026-12-04: on the
+  A50, someone staying in view produced a kept 60 s clip every minute). If people are still
+  in the area, the next clip starts at once.
 - **"In the area":** the bottom-centre point of the bounding box (the feet / where the
   bag rests) is inside the user's area _(builder call)_, edges included.
 - **The area** is an axis-aligned rectangle in normalised coordinates. It defaults to the
