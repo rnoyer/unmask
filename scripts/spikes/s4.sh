@@ -1,13 +1,14 @@
 #!/bin/bash
-# Spike S4 on the emulator: soak (a) encoders on, (b) encoders off; app foreground, screen on.
+# Spike S4 (emulator or phone): soak (a) encoders on, (b) encoders off; app foreground, screen on.
 SP=$(cd "$(dirname "$0")" && pwd); MIN=${1:-10}
-for p in CAMERA RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant com.unmask.app android.permission.$p; done
-adb shell settings put system screen_off_timeout 3600000   # the spike camera is activity-bound
+PERMS="CAMERA RECORD_AUDIO"; [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ] && PERMS="$PERMS POST_NOTIFICATIONS"
+for p in $PERMS; do adb shell pm grant com.unmask.app android.permission.$p; done
+adb shell settings put system screen_off_timeout 7200000   # > soak length; the spike camera is activity-bound
 open_spikes() {
   adb shell input keyevent 224; sleep 1
   adb shell monkey -p com.unmask.app 1 >/dev/null 2>&1; sleep 6
   $SP/tapbtn.sh Spikes >/dev/null 2>&1; sleep 3
-  for i in 1 2 3; do adb shell input swipe 540 2000 540 300 200; sleep 1; done; sleep 1
+  for i in 1 2 3; do adb shell input swipe 540 2000 540 300 200; sleep 1; done; sleep 4
 }
 run() { # $1 name, $2 start button text
   adb shell am force-stop com.unmask.app; adb logcat -c

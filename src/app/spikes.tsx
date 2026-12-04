@@ -14,8 +14,8 @@ const S2_MODELS = [320, 416].flatMap((imgsz) =>
 const S2_ACCELERATORS: Accelerator[] = ['CPU', 'GPU'];
 const S2_RUNS = 200;
 const S2_SUSTAINED_HZ = 5;
-// Spike S4 model: the S2 choice (provisional until the A50 runs: probe-320 CPU, see docs/spikes/S2.md).
-const S4_MODEL = { file: 'probe-320.tflite', imgsz: 320, accelerator: 'CPU' as Accelerator };
+// Spike S4 model: the S2 choice on the A50 (probe-320-w8a32 GPU, see docs/spikes/S2.md).
+const S4_MODEL = { file: 'probe-320-w8a32.tflite', imgsz: 320, accelerator: 'GPU' as Accelerator };
 
 function readDeviceInfo(): string {
   try {
@@ -147,7 +147,8 @@ export default function SpikesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 8 },
+  // Room below the last buttons: on 3-button-nav phones (A50) they sat under the navigation bar.
+  container: { padding: 16, paddingBottom: 240, gap: 8 },
   heading: { fontSize: 18, fontWeight: '600' },
   section: { gap: 8, marginTop: 16 },
   mono: { fontFamily: 'monospace' },
