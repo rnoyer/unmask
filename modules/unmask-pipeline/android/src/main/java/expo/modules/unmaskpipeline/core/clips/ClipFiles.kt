@@ -46,6 +46,11 @@ class ClipFiles(val dir: File) {
     check(tmp.renameTo(sidecar(id))) { "cannot write sidecar for $id" }
   }
 
+  /** Deletes `.part` files left by a crash or kill; call before any clip starts. Returns the count. */
+  @Synchronized
+  fun deleteOrphanParts(): Int =
+    (dir.listFiles { f -> f.name.endsWith(".mp4.part") } ?: emptyArray()).count { it.delete() }
+
   @Synchronized
   fun discard(id: String) {
     if (isId(id)) part(id).delete()

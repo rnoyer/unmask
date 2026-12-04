@@ -43,5 +43,8 @@ export function handleSettingsRequest(
   return r.value;
 }
 
-/** The camera is bound at pipeline start: switching it means a stop/start. */
-export const needsPipelineRestart = (prev: Settings, next: Settings) => prev.cameraId !== next.cameraId;
+/**
+ * Native switches the camera itself (the open clip is kept as "stopped"); the JS engine must
+ * then start over, idle.
+ */
+export const cameraChanged = (prev: Settings, next: Settings) => prev.cameraId !== next.cameraId;

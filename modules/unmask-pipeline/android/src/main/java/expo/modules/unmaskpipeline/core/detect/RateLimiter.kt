@@ -8,7 +8,7 @@ package expo.modules.unmaskpipeline.core.detect
  * every 4th frame (4 Hz); this fires on alternating 3rd/4th frames (5 Hz). After a gap longer
  * than one period (no frames, or a slow run) it restarts from now, so there is no catch-up burst.
  */
-class RateLimiter(var targetHz: Int) {
+class RateLimiter(@Volatile var targetHz: Int) {
   private var nextDueMs: Long? = null
 
   fun shouldRun(nowMs: Long): Boolean {

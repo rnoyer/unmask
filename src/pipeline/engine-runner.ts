@@ -26,16 +26,25 @@ export function createEngineRunner(native: PipelineNative, getSettings: () => Se
   let state: EngineState = createEngineState();
   let reported: Phase = state.phase;
 
+  // A native call fails when the pipeline is gone (e.g. the system killed the service): log it and
+  // go on, so the engine and the Stop path keep working (review #5).
+  const safely = (what: string, call: () => void) => {
+    try {
+      call();
+    } catch (e) {
+      console.warn(`[engine-runner] ${what} failed: ${String(e)}`);
+    }
+  };
   const execute = (commands: EngineCommand[]) => {
     for (const c of commands) {
-      if (c.type === 'startClip') native.startClip(c.includePreRoll);
-      else native.finishClip(c.keep, c.reason);
+      if (c.type === 'startClip') safely('startClip', () => native.startClip(c.includePreRoll));
+      else safely('finishClip', () => native.finishClip(c.keep, c.reason));
     }
   };
   const reportPhase = (t: number) => {
     if (state.phase === reported) return;
     reported = state.phase;
-    native.reportEnginePhase(state.phase, t);
+    safely('reportEnginePhase', () => native.reportEnginePhase(state.phase, t));
   };
 
   return {

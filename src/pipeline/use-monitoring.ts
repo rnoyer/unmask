@@ -6,7 +6,7 @@ import type { PipelineStatus } from '../core/api/types';
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
 import { createEngineRunner } from './engine-runner';
 import { nativePipeline } from './native';
-import { handleSettingsRequest, loadSettings, needsPipelineRestart } from './settings-bridge';
+import { handleSettingsRequest, loadSettings, cameraChanged } from './settings-bridge';
 
 type Runner = ReturnType<typeof createEngineRunner>;
 
@@ -23,7 +23,6 @@ export function useMonitoring() {
   const [status, setStatus] = useState<PipelineStatus | null>(readStatus);
   const [running, setRunning] = useState(false);
   const runningRef = useRef(false);
-  const restart = useRef<() => Promise<void>>(async () => {});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,7 +35,11 @@ export function useMonitoring() {
       UnmaskPipeline.addListener('onSettingsRequest', (e) => {
         const prev = settings.current;
         settings.current = handleSettingsRequest(nativePipeline, prev, e);
-        if (runningRef.current && needsPipelineRestart(prev, settings.current)) void restart.current();
+        // Native rebinds the camera in the running service; the engine starts over (its clip was
+        // kept as "stopped" natively).
+        if (runningRef.current && cameraChanged(prev, settings.current)) {
+          runner.current = createEngineRunner(nativePipeline, () => settings.current);
+        }
       }),
       UnmaskPipeline.addListener('onStatus', (e) => setStatus(e as unknown as PipelineStatus)),
     ];
@@ -63,19 +66,15 @@ export function useMonitoring() {
     runner.current?.stop(lastT.current + 1);
     runner.current = null;
     runningRef.current = false;
-    await UnmaskPipeline.stop();
-    setRunning(false);
-    setStatus(readStatus());
+    try {
+      await UnmaskPipeline.stop();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRunning(false);
+      setStatus(readStatus());
+    }
   }, []);
-
-  // A camera switch from the dashboard: the clip in progress finishes as "stopped", then the
-  // pipeline starts again on the new camera.
-  useEffect(() => {
-    restart.current = async () => {
-      await stop();
-      await start();
-    };
-  }, [start, stop]);
 
   return { status, running, error, start, stop };
 }

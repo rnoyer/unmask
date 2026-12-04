@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from '../core/settings';
-import { handleSettingsRequest, loadSettings, needsPipelineRestart } from './settings-bridge';
+import { handleSettingsRequest, loadSettings, cameraChanged } from './settings-bridge';
 import { FakeNative } from './testing/fake-native';
 
 const response = (native: FakeNative) => JSON.parse(native.callsOf('resolveSettingsRequest')[0][2] as string);
@@ -52,8 +52,8 @@ test('loadSettingsPersisted', () => {
   expect(loadSettings(native)).toEqual(stored);
 });
 
-test('a camera change needs a pipeline restart, other changes do not', () => {
-  expect(needsPipelineRestart(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, cameraId: '1' })).toBe(true);
-  expect(needsPipelineRestart({ ...DEFAULT_SETTINGS, cameraId: '1' }, { ...DEFAULT_SETTINGS, cameraId: null })).toBe(true);
-  expect(needsPipelineRestart(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, tailMs: 9000 })).toBe(false);
+test('cameraChanged: only a cameraId change counts', () => {
+  expect(cameraChanged(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, cameraId: '1' })).toBe(true);
+  expect(cameraChanged({ ...DEFAULT_SETTINGS, cameraId: '1' }, { ...DEFAULT_SETTINGS, cameraId: null })).toBe(true);
+  expect(cameraChanged(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, tailMs: 9000 })).toBe(false);
 });

@@ -48,6 +48,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,6 +74,8 @@ class MonitoringPipeline(
   private val events: () -> PipelineEvents?,
 ) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  /** Serialises encoder on/off and camera switches (review #3: concurrent toggles raced). */
+  private val control = Mutex()
   private val store = SettingsStore(context)
   @Volatile private var settings: NativeSettings = parseNativeSettings(store.get())
   private val limiter = RateLimiter(settings.inferenceRate)
@@ -110,17 +114,9 @@ class MonitoringPipeline(
     try {
       state = "starting"
       withContext(analysisDispatcher) { detector = LiteRtDetector.create(context) }
-      val ids = cameras.map { it.id }
-      val cameraId = resolveCameraId(settings.cameraId, ids, defaultCameraId(cameras))
-      if (settings.cameraId != null && settings.cameraId != cameraId) {
-        Log.w(TAG, "camera ${settings.cameraId} not available (have $ids): using $cameraId")
-      }
-      activeCameraId = cameraId
-      camera = CameraPipeline(
-        context, owner, cameraId, analysisExecutor, ::analyze,
-        onVideoFormat = { recorder.onVideoFormat(it) },
-        onVideoSample = { recorder.onSample(it) },
-      )
+      val orphans = clipFiles.deleteOrphanParts()
+      if (orphans > 0) Log.i(TAG, "deleted $orphans unfinished clip file(s) from a previous run")
+      camera = newCamera()
       recorder = ClipRecorder(
         clipFiles,
         requestKeyframe = { camera.requestKeyframe() },
@@ -128,7 +124,7 @@ class MonitoringPipeline(
         onKept = ::clipKept,
       )
       camera.start()
-      applyEncoders()
+      control.withLock { applyEncodersLocked() }
       server = startServer(8080) { unmaskModule(statusProvider, gateway, clipStore, previewSource, liveFeed, AssetDashboard(context.assets)) }
       state = "running"
       scope.launch { statusLoop() }
@@ -141,15 +137,49 @@ class MonitoringPipeline(
     }
   }
 
+  private fun newCamera(): CameraPipeline {
+    val ids = cameras.map { it.id }
+    val cameraId = resolveCameraId(settings.cameraId, ids, defaultCameraId(cameras))
+    if (settings.cameraId != null && settings.cameraId != cameraId) {
+      Log.w(TAG, "camera ${settings.cameraId} not available (have $ids): using $cameraId")
+    }
+    activeCameraId = cameraId
+    return CameraPipeline(
+      context, owner, cameraId, analysisExecutor, ::analyze,
+      onVideoFormat = { recorder.onVideoFormat(it) },
+      onVideoSample = { recorder.onSample(it) },
+    )
+  }
+
+  /**
+   * Rebinds to the camera the settings name, inside the running service (review #1: a service
+   * restart from the background may not get the camera back on Android 11+). A recording clip is
+   * kept as "stopped"; JS resets its engine at the same time.
+   */
+  private suspend fun switchCameraLocked() {
+    if (state != "running") return
+    val wanted = resolveCameraId(settings.cameraId, cameras.map { it.id }, defaultCameraId(cameras))
+    if (wanted == activeCameraId) return
+    Log.i(TAG, "switching camera $activeCameraId → $wanted")
+    recorder.resetForNewCamera()
+    camera.stop()
+    camera = newCamera()
+    camera.start()
+    applyEncodersLocked()
+  }
+
+  /** Blocking teardown: call off the main thread (review #2). */
   suspend fun stop() {
     if (state != "error") state = "stopped"
     scope.cancel()
     runCatching { server?.stop(500, 1000) }
     server = null
-    if (::recorder.isInitialized) runCatching { recorder.shutdown() }
-    if (::camera.isInitialized) runCatching { camera.stop() }
-    if (audioRunning) runCatching { audio.stop() }
-    audioRunning = false
+    control.withLock {
+      if (::recorder.isInitialized) runCatching { recorder.shutdown() }
+      if (::camera.isInitialized) runCatching { camera.stop() }
+      if (audioRunning) runCatching { audio.stop() }
+      audioRunning = false
+    }
     // Close the model on the thread that created it, after the last analysis call.
     runCatching { withContext(analysisDispatcher) { detector?.close(); detector = null } }
     analysisExecutor.shutdown()
@@ -160,12 +190,12 @@ class MonitoringPipeline(
 
   fun startClip(includePreRoll: Boolean) {
     recorder.startClip(includePreRoll)
-    scope.launch { applyEncoders() }
+    scope.launch { control.withLock { applyEncodersLocked() } }
   }
 
   fun finishClip(keep: Boolean, reason: String) {
     recorder.finishClip(keep, reason)
-    scope.launch { applyEncoders() }
+    scope.launch { control.withLock { applyEncodersLocked() } }
   }
 
   /** JS has validated and persisted-on-request: persist and apply. */
@@ -173,7 +203,12 @@ class MonitoringPipeline(
     store.put(json)
     settings = parseNativeSettings(json)
     limiter.targetHz = settings.inferenceRate
-    scope.launch { applyEncoders() }
+    scope.launch {
+      control.withLock {
+        switchCameraLocked()
+        applyEncodersLocked()
+      }
+    }
   }
 
   fun reportEnginePhase(newPhase: String, t: Long) {
@@ -185,8 +220,8 @@ class MonitoringPipeline(
 
   // ---- internals ----
 
-  /** Encoders run while pre-roll is enabled or a clip is recording. */
-  private suspend fun applyEncoders() {
+  /** Encoders run while pre-roll is enabled or a clip is recording. Hold [control]. */
+  private suspend fun applyEncodersLocked() {
     if (!::recorder.isInitialized) return
     val s = settings
     recorder.setPreRoll(s.preRollEnabled, s.preRollMs)

@@ -116,4 +116,16 @@ class ClipFilesTest {
     File(clips.dir, "20261130-000000.json").writeText("not json")
     assertEquals(listOf(id), clips.list().map { it.id })
   }
+
+  @Test
+  fun orphanPartsFromACrashAreDeleted() {
+    // Review #7: a .part left by a kill is never listed nor counted by the storage guard.
+    val clips = clips()
+    val kept = clips.keptClip(at, 1)
+    val (_, orphan) = clips.newTemp(at.plusMinutes(1))
+    orphan.writeBytes(ByteArray(10))
+    assertEquals(1, clips.deleteOrphanParts())
+    assertFalse(orphan.exists())
+    assertEquals(listOf(kept), clips.list().map { it.id })
+  }
 }

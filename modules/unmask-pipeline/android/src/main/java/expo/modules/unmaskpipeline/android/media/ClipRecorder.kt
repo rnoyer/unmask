@@ -97,6 +97,16 @@ class ClipRecorder(
     writerThread.execute { finish(clip, keep, reason) }
   }
 
+  /**
+   * The video source changes (camera switch): finish a recording clip as "stopped" (kept) and drop
+   * the pre-roll, whose samples belong to the old encoder.
+   */
+  fun resetForNewCamera() = synchronized(lock) {
+    finishClip(keep = true, reason = "stopped")
+    ring?.clear()
+    videoFormat = null
+  }
+
   /** Finishes a recording clip (kept, reason "stopped") and stops the writer thread. */
   fun shutdown() {
     finishClip(keep = true, reason = "stopped")
@@ -146,7 +156,7 @@ class ClipRecorder(
     try {
       clips.keep(clip.id, ClipInfo(clip.id, clip.startedAtWallMs, clip.lastPtsUs / 1000, 0, reason))
       writeThumbnail(clip.id, clip.lastPtsUs / 2)
-      guardStorage()
+      guardStorage(clip.id)
       clips.list().firstOrNull { it.id == clip.id }?.let(onKept)
     } catch (e: Exception) {
       Log.e(TAG, "keeping clip ${clip.id} failed", e)
@@ -168,9 +178,9 @@ class ClipRecorder(
     }
   }
 
-  private fun guardStorage() {
+  private fun guardStorage(keptId: String) {
     val free = StatFs(clips.dir.absolutePath).availableBytes
-    for (id in selectClipsToDelete(clips.list(), free, activeId = activeId)) {
+    for (id in selectClipsToDelete(clips.list(), free, protectedIds = setOfNotNull(activeId, keptId))) {
       Log.i(TAG, "storage guard: deleting $id")
       clips.delete(id)
     }

@@ -61,3 +61,15 @@ test('runner stop finishes a recording clip', () => {
   ]);
   expect(native.phases().at(-1)).toBe('idle');
 });
+
+test('a failing native call does not throw out of the runner (review #5)', () => {
+  // The native pipeline was killed: its clip calls throw ERR_NOT_RUNNING.
+  const native = new FakeNative();
+  native.finishClip = () => {
+    throw new Error('ERR_NOT_RUNNING');
+  };
+  const runner = createEngineRunner(native, () => SETTINGS);
+  for (const e of asEvents(timeline(2000, leavesBag))) runner.onDetections(e);
+  expect(() => runner.stop(2200)).not.toThrow();
+  expect(native.phases().at(-1)).toBe('idle');
+});

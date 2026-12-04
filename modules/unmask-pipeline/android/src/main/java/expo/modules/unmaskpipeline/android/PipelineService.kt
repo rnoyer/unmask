@@ -21,6 +21,7 @@ import expo.modules.unmaskpipeline.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -55,6 +56,9 @@ class PipelineService : LifecycleService() {
 
     /** Completed with null when the pipeline runs, or with the error. */
     @Volatile private var startResult: CompletableDeferred<String?>? = null
+
+    /** The last pipeline teardown; a new start waits for it (port 8080, camera, files). */
+    @Volatile private var stopping: Job? = null
 
     fun start(context: Context, intervalMs: Int) {
       val intent = Intent(context, PipelineService::class.java)
@@ -114,6 +118,7 @@ class PipelineService : LifecycleService() {
     ownPipeline = p
     lifecycleScope.launch {
       try {
+        stopping?.join()
         p.start()
         pipeline = p
         startResult?.complete(null)
@@ -177,8 +182,11 @@ class PipelineService : LifecycleService() {
     pipeline = null
     ownPipeline?.let { p ->
       ownPipeline = null
-      // The service's lifecycle scope is cancelled now; stop on a scope of our own.
-      CoroutineScope(Dispatchers.Main).launch { runCatching { p.stop() }.onFailure { Log.e(TAG, "pipeline stop failed", it) } }
+      // The service's lifecycle scope is cancelled now; stop on a scope of our own, off the main
+      // thread: teardown blocks for seconds (server, clip writer, audio join) (review #2).
+      stopping = CoroutineScope(Dispatchers.Default).launch {
+        runCatching { p.stop() }.onFailure { Log.e(TAG, "pipeline stop failed", it) }
+      }
     }
     wakeLock?.takeIf { it.isHeld }?.release()
     wakeLock = null

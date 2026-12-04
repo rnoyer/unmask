@@ -261,7 +261,8 @@ GET  /api/status   → { state: "stopped"|"running"|"error", phase: "idle"|"reco
 GET  /api/cameras  → { cameras: [{ id: string, facing: "back"|"front"|"external", focalMm: number|null,
                                    autofocus: boolean, isDefault: boolean, active: boolean }] }
                      (the cameras the app can open; Settings.cameraId picks one, null = the default back camera;
-                      changing it restarts the pipeline. Added 2026-12-04: the A50's back camera can't focus.)
+                      changing it rebinds the camera inside
+                      the running service; a recording clip is kept as "stopped" and the engine restarts idle. Added 2026-12-04: the A50's back camera can't focus.)
 GET  /api/settings → Settings (src/core/settings schema)
 PUT  /api/settings   body: partial patch → 200 Settings | 400 { errors: string[] } | 503 { errors: ["app not responding"] }
 GET  /api/clips    → { clips: [{ id: string, startedAt: number, durationMs: number, sizeBytes: number,
@@ -278,7 +279,9 @@ Clip id: "yyyyMMdd-HHmmss" (local time), with suffix "-2", "-3"… on collision.
 ```
 
 Storage guard _(builder call)_: when free space drops below 1 GB, the oldest clips are
-deleted first, and the dashboard shows a warning. A clip being written is never deleted.
+deleted first, and the dashboard shows a warning. A clip being written is never deleted, nor
+the clip just kept (the newest evidence survives even when 1 GB can't be reached). Unfinished
+`.part` files left by a crash are deleted at pipeline start.
 
 ### 6.4 Dashboard + web test mode (one Expo web bundle)
 

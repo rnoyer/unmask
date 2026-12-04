@@ -54,7 +54,7 @@ class LiteRtDetector private constructor(
         out, info.numClasses, info.anchors, lb, frameW, frameH, minScore,
         inputSize = info.inputSize, normalizedBoxes = info.normalizedBoxes, classNames = info.classNames,
       )
-      ModelLayout.END2END -> decodeEnd2End(out, info.rows, lb, frameW, frameH, minScore)
+      ModelLayout.END2END -> decodeEnd2End(out, info.rows, lb, frameW, frameH, minScore, info.classNames)
     }
     return Result(detections, frameW, frameH, (SystemClock.elapsedRealtimeNanos() - t0) / 1e6)
   }

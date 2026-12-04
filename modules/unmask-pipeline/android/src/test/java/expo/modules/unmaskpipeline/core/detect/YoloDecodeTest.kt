@@ -11,6 +11,14 @@ class YoloDecodeTest {
 
   private fun e2e(vararg row: Float, rows: Int = 1) = decodeEnd2End(row, rows, lb, 640, 480, ms)
 
+  @Test
+  fun decodeEnd2EndUsesTheManifestClassNames() {
+    // Review #6: a COCO end2end model's class 1 is "bicycle", not the app's trash_bag.
+    val coco = listOf("person", "bicycle")
+    assertTrue(decodeEnd2End(floatArrayOf(80f, 140f, 160f, 200f, 0.9f, 1f), 1, lb, 640, 480, ms, coco).isEmpty())
+    assertEquals("person", decodeEnd2End(floatArrayOf(80f, 140f, 160f, 200f, 0.9f, 0f), 1, lb, 640, 480, ms, coco).single().cls)
+  }
+
   // Same vectors as src/core/detection/yolo26.test.ts (plan 1 Task 3).
   @Test
   fun decodeEnd2EndSameVectorsAsTs() {

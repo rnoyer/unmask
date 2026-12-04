@@ -41,7 +41,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /**
- * CameraX on the back camera, bound to the **service's** lifecycle (capture continues with the
+ * CameraX on the chosen camera (Settings.cameraId), bound to the **service's** lifecycle (capture continues with the
  * screen off). Two streams (spec §6.1): ImageAnalysis YUV 640×480, always on, delivered on
  * [analysisExecutor]; and Preview 1280×720, whose surface is the H.264 encoder's input. The
  * encoder runs only while [setVideoEncoding] is on (pre-roll enabled, or a clip recording).
@@ -144,6 +144,9 @@ class CameraPipeline(
     } else if (!on && preview != null) {
       p.unbind(preview)
       preview = null
+      // The old encoder is released when the camera lets go of its surface (async); free the slot
+      // now so an immediate re-enable gets a new encoder instead of willNotProvideSurface().
+      encoder = null
     }
   }
 

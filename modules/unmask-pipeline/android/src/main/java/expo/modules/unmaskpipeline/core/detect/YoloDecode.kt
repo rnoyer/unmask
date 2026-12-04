@@ -9,14 +9,16 @@ private const val E2E_ROW = 6 // x1, y1, x2, y2, score, classId
  */
 fun decodeEnd2End(
   out: FloatArray, rows: Int, lb: Letterbox, frameW: Int, frameH: Int, minScore: Map<String, Float>,
+  classNames: List<String> = CLASS_NAMES,
 ): List<Detection> {
   require(out.size >= rows * E2E_ROW) { "output has ${out.size} values, expected at least ${rows * E2E_ROW}" }
   val result = ArrayList<Detection>()
   for (r in 0 until rows) {
     val o = r * E2E_ROW
     val classId = out[o + 5]
-    if (classId != Math.floor(classId.toDouble()).toFloat() || classId < 0 || classId >= CLASS_NAMES.size) continue
-    val cls = CLASS_NAMES[classId.toInt()]
+    if (classId != Math.floor(classId.toDouble()).toFloat() || classId < 0 || classId >= classNames.size) continue
+    // [classNames]: the manifest's names (model class id → name); classes that are not app classes are dropped.
+    val cls = classNames[classId.toInt()].takeIf { it in CLASS_NAMES } ?: continue
     val score = out[o + 4]
     if (!(score >= (minScore[cls] ?: Float.POSITIVE_INFINITY))) continue
     frameBox(out[o], out[o + 1], out[o + 2], out[o + 3], lb, frameW, frameH)?.let { result.add(Detection(cls, score, it)) }
