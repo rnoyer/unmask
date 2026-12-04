@@ -1,6 +1,6 @@
 #!/bin/bash
 # Spike S4 (emulator or phone): soak (a) encoders on, (b) encoders off; app foreground, screen on.
-SP=$(cd "$(dirname "$0")" && pwd); MIN=${1:-10}
+SP=$(cd "$(dirname "$0")" && pwd); MIN=${1:-10}; WHICH=${2:-ab}   # usage: s4.sh <minutes> [a|b|ab]
 PERMS="CAMERA RECORD_AUDIO"; [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ] && PERMS="$PERMS POST_NOTIFICATIONS"
 for p in $PERMS; do adb shell pm grant com.unmask.app android.permission.$p; done
 adb shell settings put system screen_off_timeout 7200000   # > soak length; the spike camera is activity-bound
@@ -25,6 +25,6 @@ run() { # $1 name, $2 start button text
   echo "$1: top samples in $SP/s4-$1-top.txt"
   adb logcat -d | grep -E "FATAL" -A5 | head -8
 }
-run a-encoders-on "S4 SOAK START ENCODERS ON"
-run b-encoders-off "S4 SOAK START ENCODERS OFF"
+[[ $WHICH == *a* ]] && run a-encoders-on "S4 SOAK START ENCODERS ON"
+[[ $WHICH == *b* ]] && run b-encoders-off "S4 SOAK START ENCODERS OFF"
 echo DONE
