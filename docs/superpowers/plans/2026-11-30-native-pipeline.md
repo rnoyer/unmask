@@ -474,5 +474,5 @@ Data flow:
 
 - [x] **Step 1:** Write `scripts/build-dashboard.test.mjs`, run with `node --test`: on a temp `dist/` containing `index.html`, `live.html`, `models/x.onnx` and `ort/y.wasm`, the copy contains the first two only.
 - [x] **Step 2:** Run `node --test scripts/`. Expected: FAIL, then implement, then PASS.
-- [ ] **Step 3:** Run device checklist item 7 (1 h at the window, release build). Record the temperature and storage use. _(running at the desk on USB, the user's choice; result in docs/device-checklist.md)_
+- [x] **Step 3:** Run device checklist item 7 (1 h at the window, release build). Record the temperature and storage use. _(A50 at the desk on USB, the user's choice: pass, 27.4 → 28.2 °C max; see docs/device-checklist.md. Window run in sun still to do.)_
 - [x] **Step 4:** Commit with `git commit -m "feat: dashboard packaging into APK assets"` (after `git add`).
