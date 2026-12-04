@@ -133,6 +133,14 @@ async function stopS4() {
   return result;
 }
 
+// Task 11 device checklist: drive the monitoring pipeline by hand.
+async function pipelineStart() {
+  const { granted } = await UnmaskPipeline.requestPermissions();
+  if (!granted) throw new Error('camera/microphone permission not granted');
+  await UnmaskPipeline.start();
+  return JSON.parse(UnmaskPipeline.getStatusJson());
+}
+
 export default function SpikesScreen() {
   const [deviceInfo] = useState(readDeviceInfo);
   return (
@@ -150,6 +158,13 @@ export default function SpikesScreen() {
       <Spike title="S4 soak start encoders on" run={() => startS4(true)} />
       <Spike title="S4 soak start encoders off" run={() => startS4(false)} />
       <Spike title="S4 soak stop" run={stopS4} />
+      <Text style={styles.heading}>Pipeline (Task 11)</Text>
+      <Spike title="Pipeline start" run={pipelineStart} />
+      <Spike title="Pipeline status" run={async () => JSON.parse(UnmaskPipeline.getStatusJson())} />
+      <Spike title="Clip start" run={async () => UnmaskPipeline.startClip(true)} />
+      <Spike title="Clip keep" run={async () => UnmaskPipeline.finishClip(true, 'new_bag')} />
+      <Spike title="Clip discard" run={async () => UnmaskPipeline.finishClip(false, 'no_new_bag')} />
+      <Spike title="Pipeline stop" run={async () => UnmaskPipeline.stop()} />
     </ScrollView>
   );
 }

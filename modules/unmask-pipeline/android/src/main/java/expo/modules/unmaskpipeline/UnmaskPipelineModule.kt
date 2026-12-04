@@ -10,13 +10,18 @@ import kotlinx.coroutines.launch
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import expo.modules.interfaces.permissions.Permissions
+import expo.modules.interfaces.permissions.PermissionsStatus
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.unmaskpipeline.android.PipelineEvents
 import expo.modules.unmaskpipeline.android.PipelineService
+import expo.modules.unmaskpipeline.android.SettingsStore
+import expo.modules.unmaskpipeline.core.pipeline.PipelineStatus
+import kotlinx.coroutines.withTimeoutOrNull
 import expo.modules.unmaskpipeline.android.readDeviceInfo
 import expo.modules.unmaskpipeline.android.spike.CameraSpike
 import expo.modules.unmaskpipeline.android.spike.InferenceBenchmark
@@ -51,10 +56,85 @@ class UnmaskPipelineModule : Module() {
     return context to owner
   }
 
+  private fun runningPipeline() =
+    PipelineService.pipeline ?: throw CodedException("ERR_NOT_RUNNING", "Monitoring is not running", null)
+
+  private val pipelineEvents = object : PipelineEvents {
+    override fun onDetections(event: Map<String, Any>) = sendEvent("onDetections", event)
+    override fun onStatus(statusJson: String) {
+      val o = org.json.JSONObject(statusJson)
+      sendEvent("onStatus", o.keys().asSequence().associateWith { k -> o.get(k).takeIf { it != org.json.JSONObject.NULL } })
+    }
+    override fun onSettingsRequest(requestId: String, patchJson: String) =
+      sendEvent("onSettingsRequest", mapOf("requestId" to requestId, "patchJson" to patchJson))
+  }
+
   override fun definition() = ModuleDefinition {
     Name("UnmaskPipeline")
 
-    Events("onHeartbeat")
+    Events("onHeartbeat", "onDetections", "onStatus", "onSettingsRequest")
+
+    // ---- Monitoring pipeline (native plan Task 11; spec §6.1 bridge) ----
+
+    // Camera + mic decide `granted`; notifications (API 33+) are asked for but optional.
+    AsyncFunction("requestPermissions") { promise: Promise ->
+      val permissions = appContext.permissions ?: throw CodedException("ERR_PERMISSIONS", "Permissions module unavailable", null)
+      permissions.askForPermissions({ result ->
+        val granted = capturePermissions.all { result[it]?.status == PermissionsStatus.GRANTED }
+        promise.resolve(mapOf("granted" to granted))
+      }, *requestedPermissions)
+    }
+
+    AsyncFunction("start") Coroutine { ->
+      val (context, _) = captureContext()
+      PipelineService.events = pipelineEvents
+      // Completes with null on success; GPU model init alone takes ~3 s on the A50.
+      val outcome = withTimeoutOrNull(20_000) { Result.success(PipelineService.startPipeline(context).await()) }
+      val error = if (outcome == null) "pipeline did not start within 20 s" else outcome.getOrNull()
+      if (error != null) throw CodedException("ERR_PIPELINE_START", error, null)
+    }
+
+    AsyncFunction("stop") { ->
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      PipelineService.stop(context)
+    }
+
+    Function("startClip") { includePreRoll: Boolean ->
+      runningPipeline().startClip(includePreRoll)
+    }
+
+    Function("finishClip") { keep: Boolean, reason: String ->
+      runningPipeline().finishClip(keep, reason)
+    }
+
+    Function("getSettingsJson") {
+      SettingsStore(appContext.reactContext ?: throw Exceptions.ReactContextLost()).get()
+    }
+
+    // Already validated by JS: persist, and apply if monitoring runs.
+    Function("applySettingsJson") { json: String ->
+      val pipeline = PipelineService.pipeline
+      if (pipeline != null) {
+        pipeline.applySettingsJson(json)
+      } else {
+        SettingsStore(appContext.reactContext ?: throw Exceptions.ReactContextLost()).put(json)
+      }
+    }
+
+    Function("resolveSettingsRequest") { requestId: String, responseJson: String ->
+      PipelineService.pipeline?.gateway?.resolve(requestId, responseJson)
+    }
+
+    Function("reportEnginePhase") { phase: String, t: Double ->
+      PipelineService.pipeline?.reportEnginePhase(phase, t.toLong())
+    }
+
+    Function("getStatusJson") {
+      PipelineService.pipeline?.statusJson() ?: PipelineStatus(
+        state = "stopped", phase = null, fps = 0.0, inferenceMs = 0.0, batteryTempC = null, thermalStatus = null,
+        freeBytes = 0, storageWarning = false, preRollActive = false, uptimeS = 0, error = PipelineService.lastStartError,
+      ).toJson()
+    }
 
     Function("getDeviceInfo") {
       readDeviceInfo(appContext.reactContext ?: throw Exceptions.ReactContextLost())
@@ -137,6 +217,7 @@ class UnmaskPipelineModule : Module() {
     // busy with no way to stop it. Decision: the service does not outlive the module (Task 11
     // revisits this for real monitoring).
     OnDestroy {
+      PipelineService.events = null
       PipelineService.heartbeatListener = null
       appContext.reactContext?.let { PipelineService.stop(it) }
       inference?.shutdown()

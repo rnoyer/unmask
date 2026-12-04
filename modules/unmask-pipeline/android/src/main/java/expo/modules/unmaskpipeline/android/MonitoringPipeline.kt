@@ -1,0 +1,313 @@
+package expo.modules.unmaskpipeline.android
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.ImageFormat
+import android.graphics.Rect
+import android.graphics.YuvImage
+import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
+import android.os.StatFs
+import android.os.SystemClock
+import android.util.Log
+import androidx.camera.core.ImageProxy
+import androidx.lifecycle.LifecycleOwner
+import expo.modules.unmaskpipeline.android.media.ClipRecorder
+import expo.modules.unmaskpipeline.core.clips.ClipFiles
+import expo.modules.unmaskpipeline.core.clips.ClipInfo
+import expo.modules.unmaskpipeline.core.detect.Detection
+import expo.modules.unmaskpipeline.core.detect.RateLimiter
+import expo.modules.unmaskpipeline.core.detect.yuv420ToNv21
+import expo.modules.unmaskpipeline.core.http.ClipStore
+import expo.modules.unmaskpipeline.core.http.LiveFeed
+import expo.modules.unmaskpipeline.core.http.PreviewSource
+import expo.modules.unmaskpipeline.core.http.StatusProvider
+import expo.modules.unmaskpipeline.core.http.startServer
+import expo.modules.unmaskpipeline.core.http.unmaskModule
+import expo.modules.unmaskpipeline.core.pipeline.JsSettingsGateway
+import expo.modules.unmaskpipeline.core.pipeline.NativeSettings
+import expo.modules.unmaskpipeline.core.pipeline.PipelineStatus
+import expo.modules.unmaskpipeline.core.pipeline.parseNativeSettings
+import io.ktor.server.engine.EmbeddedServer
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Events for the JS bridge (the module forwards them with sendEvent). */
+interface PipelineEvents {
+  fun onDetections(event: Map<String, Any>)
+
+  fun onStatus(statusJson: String)
+
+  fun onSettingsRequest(requestId: String, patchJson: String)
+}
+
+/**
+ * The monitoring pipeline (spec §6.1), owned by [PipelineService]: camera + 5 Hz detection,
+ * encoders + pre-roll ring + clip files, LAN server on :8080, status every 2 s.
+ * Clip decisions come from JS (`startClip`/`finishClip`), which runs the event engine.
+ */
+class MonitoringPipeline(
+  private val context: Context,
+  private val owner: LifecycleOwner,
+  private val events: () -> PipelineEvents?,
+) {
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  private val store = SettingsStore(context)
+  @Volatile private var settings: NativeSettings = parseNativeSettings(store.get())
+  private val limiter = RateLimiter(settings.inferenceRate)
+
+  /** Detector + analysis run on this one thread (LiteRT GPU thread affinity). */
+  private val analysisExecutor = Executors.newSingleThreadExecutor { Thread(it, "UnmaskAnalysis") }
+  private val analysisDispatcher = analysisExecutor.asCoroutineDispatcher()
+  private var detector: LiteRtDetector? = null
+
+  private val clipFiles = ClipFiles(File(context.filesDir, "clips"))
+  private lateinit var camera: CameraPipeline
+  private lateinit var recorder: ClipRecorder
+  private val audio = AudioPipeline(onFormat = { recorder.onAudioFormat(it) }, onSample = { recorder.onSample(it) })
+  private var audioRunning = false
+  private var server: EmbeddedServer<*, *>? = null
+
+  val gateway = JsSettingsGateway(
+    timeoutMs = 2000,
+    current = { store.get() ?: "{}" },
+    emit = { id, patch -> events()?.onSettingsRequest(id, patch) },
+  )
+
+  private val previewFlow = MutableSharedFlow<ByteArray>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+  private val liveFlow = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+  private var lastPreviewMs = 0L
+
+  @Volatile private var state = "stopped"
+  @Volatile private var error: String? = null
+  @Volatile private var phase: String? = null
+  private val startedAtMs = SystemClock.elapsedRealtime()
+  @Volatile private var inferenceMsEma = 0.0
+  private val frameTimes = ArrayDeque<Long>() // written on the analysis thread; guarded by itself
+
+  suspend fun start() {
+    try {
+      state = "starting"
+      withContext(analysisDispatcher) { detector = LiteRtDetector.create(context) }
+      camera = CameraPipeline(
+        context, owner, analysisExecutor, ::analyze,
+        onVideoFormat = { recorder.onVideoFormat(it) },
+        onVideoSample = { recorder.onSample(it) },
+      )
+      recorder = ClipRecorder(
+        clipFiles,
+        requestKeyframe = { camera.requestKeyframe() },
+        orientationDegrees = { camera.videoRotationDegrees },
+        onKept = ::clipKept,
+      )
+      camera.start()
+      applyEncoders()
+      server = startServer(8080) { unmaskModule(statusProvider, gateway, clipStore, previewSource, liveFeed, AssetDashboard(context.assets)) }
+      state = "running"
+      scope.launch { statusLoop() }
+      Log.i(TAG, "started: model ${detector?.info?.file} on ${detector?.accelerator}")
+    } catch (e: Throwable) {
+      state = "error"
+      error = e.message ?: e.toString()
+      stop()
+      throw e
+    }
+  }
+
+  suspend fun stop() {
+    if (state != "error") state = "stopped"
+    scope.cancel()
+    runCatching { server?.stop(500, 1000) }
+    server = null
+    if (::recorder.isInitialized) runCatching { recorder.shutdown() }
+    if (::camera.isInitialized) runCatching { camera.stop() }
+    if (audioRunning) runCatching { audio.stop() }
+    audioRunning = false
+    // Close the model on the thread that created it, after the last analysis call.
+    runCatching { withContext(analysisDispatcher) { detector?.close(); detector = null } }
+    analysisExecutor.shutdown()
+    analysisExecutor.awaitTermination(3, TimeUnit.SECONDS)
+  }
+
+  // ---- bridge ----
+
+  fun startClip(includePreRoll: Boolean) {
+    recorder.startClip(includePreRoll)
+    scope.launch { applyEncoders() }
+  }
+
+  fun finishClip(keep: Boolean, reason: String) {
+    recorder.finishClip(keep, reason)
+    scope.launch { applyEncoders() }
+  }
+
+  /** JS has validated and persisted-on-request: persist and apply. */
+  fun applySettingsJson(json: String) {
+    store.put(json)
+    settings = parseNativeSettings(json)
+    limiter.targetHz = settings.inferenceRate
+    scope.launch { applyEncoders() }
+  }
+
+  fun reportEnginePhase(newPhase: String, t: Long) {
+    phase = newPhase
+    liveFlow.tryEmit(JSONObject().put("type", "engine").put("t", t).put("phase", newPhase).toString())
+  }
+
+  fun statusJson(): String = currentStatus().toJson()
+
+  // ---- internals ----
+
+  /** Encoders run while pre-roll is enabled or a clip is recording. */
+  private suspend fun applyEncoders() {
+    if (!::recorder.isInitialized) return
+    val s = settings
+    recorder.setPreRoll(s.preRollEnabled, s.preRollMs)
+    val need = s.preRollEnabled || recorder.isRecording
+    camera.setVideoEncoding(need)
+    if (need && !audioRunning) {
+      audio.start()
+      audioRunning = true
+    } else if (!need && audioRunning) {
+      withContext(Dispatchers.IO) { audio.stop() }
+      audioRunning = false
+    }
+  }
+
+  private fun analyze(image: ImageProxy) {
+    val now = SystemClock.elapsedRealtime()
+    synchronized(frameTimes) {
+      frameTimes.addLast(now)
+      while (frameTimes.isNotEmpty() && now - frameTimes.first() > 2000) frameTimes.removeFirst()
+    }
+    maybePreview(image, now)
+    if (!limiter.shouldRun(now)) return
+    val d = detector ?: return
+    try {
+      val r = d.detect(image, settings.minScore)
+      inferenceMsEma = if (inferenceMsEma == 0.0) r.inferenceMs else inferenceMsEma * 0.9 + r.inferenceMs * 0.1
+      publishDetections(now, r.frameWidth, r.frameHeight, r.detections)
+    } catch (e: Exception) {
+      Log.e(TAG, "detection failed", e)
+    }
+  }
+
+  private fun publishDetections(t: Long, w: Int, h: Int, detections: List<Detection>) {
+    events()?.onDetections(
+      mapOf(
+        "t" to t, "frameWidth" to w, "frameHeight" to h,
+        "detections" to detections.map {
+          mapOf("cls" to it.cls, "score" to it.score.toDouble(), "x1" to it.box.x1.toDouble(),
+            "y1" to it.box.y1.toDouble(), "x2" to it.box.x2.toDouble(), "y2" to it.box.y2.toDouble())
+        },
+      ),
+    )
+    if (liveFlow.subscriptionCount.value > 0) {
+      val list = JSONArray(detections.map {
+        JSONObject().put("cls", it.cls).put("score", it.score.toDouble()).put(
+          "box",
+          JSONObject().put("x1", it.box.x1.toDouble()).put("y1", it.box.y1.toDouble())
+            .put("x2", it.box.x2.toDouble()).put("y2", it.box.y2.toDouble()),
+        )
+      })
+      liveFlow.tryEmit(
+        JSONObject().put("type", "detections").put("t", t).put("frameWidth", w).put("frameHeight", h)
+          .put("detections", list).toString(),
+      )
+    }
+  }
+
+  /** 3 fps JPEG (quality 70), only while an MJPEG client is connected. */
+  private fun maybePreview(image: ImageProxy, now: Long) {
+    if (previewFlow.subscriptionCount.value == 0 || now - lastPreviewMs < 333) return
+    lastPreviewMs = now
+    try {
+      val (y, u, v) = image.planes
+      val (w, h, nv21) = yuv420ToNv21(
+        y.buffer, u.buffer, v.buffer, image.width, image.height,
+        y.rowStride, u.rowStride, u.pixelStride, image.imageInfo.rotationDegrees,
+      )
+      val out = ByteArrayOutputStream()
+      YuvImage(nv21, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), 70, out)
+      previewFlow.tryEmit(out.toByteArray())
+    } catch (e: Exception) {
+      Log.w(TAG, "preview frame failed", e)
+    }
+  }
+
+  private suspend fun statusLoop() {
+    while (scope.isActive) {
+      val json = statusJson()
+      events()?.onStatus(json)
+      liveFlow.tryEmit(JSONObject(json).put("type", "status").toString())
+      delay(2000)
+    }
+  }
+
+  private fun currentStatus(): PipelineStatus {
+    val free = runCatching { StatFs(clipFiles.dir.absolutePath).availableBytes }.getOrDefault(0L)
+    val times = synchronized(frameTimes) { frameTimes.toList() }
+    val fps = if (times.size >= 2) (times.size - 1) * 1000.0 / (times.last() - times.first()).coerceAtLeast(1) else 0.0
+    return PipelineStatus(
+      state = state, phase = phase, fps = fps, inferenceMs = inferenceMsEma,
+      batteryTempC = batteryTempC(), thermalStatus = thermalStatus(), freeBytes = free,
+      storageWarning = free < (1L shl 30),
+      preRollActive = ::recorder.isInitialized && recorder.preRollActive && ::camera.isInitialized && camera.isEncoding,
+      uptimeS = (SystemClock.elapsedRealtime() - startedAtMs) / 1000, error = error,
+    )
+  }
+
+  private fun clipKept(info: ClipInfo) {
+    Log.i(TAG, "clip kept ${info.id} ${info.durationMs} ms ${info.sizeBytes} B (${info.reason})")
+  }
+
+  private fun batteryTempC(): Double? {
+    val intent: Intent? = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val t = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
+    return if (t == Int.MIN_VALUE) null else t / 10.0
+  }
+
+  private fun thermalStatus(): Int? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      (context.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus
+    } else {
+      null
+    }
+
+  private val statusProvider = object : StatusProvider {
+    override fun statusJson() = this@MonitoringPipeline.statusJson()
+  }
+  private val clipStore = object : ClipStore {
+    override fun list() = clipFiles.list()
+    override fun file(id: String) = clipFiles.file(id)
+    override fun thumbnail(id: String) = clipFiles.thumbnail(id)
+    override fun delete(id: String) = if (::recorder.isInitialized && recorder.activeId == id) false else clipFiles.delete(id)
+  }
+  private val previewSource = object : PreviewSource {
+    override val frames = previewFlow
+  }
+  private val liveFeed = object : LiveFeed {
+    override val messages = liveFlow
+  }
+
+  private companion object {
+    const val TAG = "UnmaskPipeline"
+  }
+}

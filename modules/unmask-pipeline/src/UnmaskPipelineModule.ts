@@ -31,6 +31,20 @@ declare class UnmaskPipelineModule extends NativeModule<UnmaskPipelineModuleEven
   stopHeartbeat(): HeartbeatSummary;
   startSoak(encodersAlwaysOn: boolean, model: string, accelerator: Accelerator, inputSize: number): Promise<void>;
   stopSoak(): Promise<SoakResult>;
+
+  // Monitoring pipeline (native plan Task 11).
+  /** Camera + microphone decide `granted`; notifications are asked for but optional. */
+  requestPermissions(): Promise<{ granted: boolean }>;
+  /** Starts PipelineService: camera, detection, encoders, LAN server on :8080. */
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  startClip(includePreRoll: boolean): void;
+  finishClip(keep: boolean, reason: string): void;
+  getSettingsJson(): string | null;
+  applySettingsJson(json: string): void;
+  resolveSettingsRequest(requestId: string, responseJson: string): void;
+  reportEnginePhase(phase: string, t: number): void;
+  getStatusJson(): string;
 }
 
 export default requireNativeModule<UnmaskPipelineModule>('UnmaskPipeline');
