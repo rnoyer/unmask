@@ -97,7 +97,8 @@ class MonitoringPipeline(
 
   @Volatile private var state = "stopped"
   @Volatile private var error: String? = null
-  @Volatile private var phase: String? = null
+  // The JS engine runner starts idle with each pipeline and reports only changes.
+  @Volatile private var phase: String? = "idle"
   private val startedAtMs = SystemClock.elapsedRealtime()
   @Volatile private var inferenceMsEma = 0.0
   private val frameTimes = ArrayDeque<Long>() // written on the analysis thread; guarded by itself
@@ -265,8 +266,10 @@ class MonitoringPipeline(
     val free = runCatching { StatFs(clipFiles.dir.absolutePath).availableBytes }.getOrDefault(0L)
     val times = synchronized(frameTimes) { frameTimes.toList() }
     val fps = if (times.size >= 2) (times.size - 1) * 1000.0 / (times.last() - times.first()).coerceAtLeast(1) else 0.0
+    // §6.3.1 states are stopped|running|error: "starting" shows as stopped; phase only while running.
+    val shown = if (state == "starting") "stopped" else state
     return PipelineStatus(
-      state = state, phase = phase, fps = fps, inferenceMs = inferenceMsEma,
+      state = shown, phase = if (shown == "running") phase else null, fps = fps, inferenceMs = inferenceMsEma,
       batteryTempC = batteryTempC(), thermalStatus = thermalStatus(), freeBytes = free,
       storageWarning = free < (1L shl 30),
       preRollActive = ::recorder.isInitialized && recorder.preRollActive && ::camera.isInitialized && camera.isEncoding,

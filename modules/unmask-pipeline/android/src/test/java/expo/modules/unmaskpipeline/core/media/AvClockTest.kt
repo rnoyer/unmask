@@ -19,4 +19,17 @@ class AvClockTest {
     assertEquals(5_000_000L, videoPtsToMonotonicUs(8_000_000, cameraUsesBoottime = true, bootMinusMonoUs = 3_000_000))
     assertEquals(8_000_000L, videoPtsToMonotonicUs(8_000_000, cameraUsesBoottime = false, bootMinusMonoUs = 3_000_000))
   }
+
+  @Test
+  fun videoTimebaseIsDetectedFromAFrameNotTheCharacteristic() {
+    // A50 (2026-12-04): SENSOR_INFO_TIMESTAMP_SOURCE says REALTIME, yet encoder-surface pts are
+    // MONOTONIC. After 6144 s of deep sleep, trusting the characteristic put video 6144 s early.
+    val mono = 25_826_000_000L
+    val boot = mono + 6_144_000_000L
+    // A frame captured ~100 ms ago, on either clock.
+    assertEquals(false, ptsAreBoottime(mono - 100_000, nowMonoUs = mono, nowBootUs = boot))
+    assertEquals(true, ptsAreBoottime(boot - 100_000, nowMonoUs = mono, nowBootUs = boot))
+    // No deep sleep yet: both clocks agree, and either answer gives the same pts.
+    assertEquals(false, ptsAreBoottime(mono - 100_000, nowMonoUs = mono, nowBootUs = mono))
+  }
 }

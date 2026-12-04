@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import expo.modules.unmaskpipeline.core.media.EncodedSample
 import expo.modules.unmaskpipeline.core.media.Track
+import expo.modules.unmaskpipeline.core.media.ptsAreBoottime
 import expo.modules.unmaskpipeline.core.media.videoPtsToMonotonicUs
 import java.util.concurrent.ExecutorService
 import kotlin.coroutines.resume
@@ -58,8 +59,10 @@ class CameraPipeline(
   @Volatile private var encoder: MediaCodec? = null
   private var encoderThread: HandlerThread? = null
   private var encoderHandler: Handler? = null
-  private var cameraUsesBoottime = false
-  private val bootMinusMonoUs = (SystemClock.elapsedRealtimeNanos() - System.nanoTime()) / 1000
+  /** Detected from the first frame of each encoder session (see [ptsAreBoottime]). */
+  @Volatile private var cameraUsesBoottime: Boolean? = null
+  private var bootMinusMonoUs = 0L
+  private var timestampSourceRealtime = false
 
   /** Display rotation of the video (CameraX transformation info), for the MP4 orientation tag. */
   @Volatile var videoRotationDegrees = 0
@@ -88,7 +91,7 @@ class CameraPipeline(
     }
     p.unbindAll()
     val camera = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, analysis)
-    cameraUsesBoottime = timestampSourceIsRealtime(camera.cameraInfo)
+    timestampSourceRealtime = timestampSourceIsRealtime(camera.cameraInfo)
   }
 
   /** Starts/stops the video encoder by binding/unbinding the Preview use case (main thread). */
@@ -116,6 +119,7 @@ class CameraPipeline(
         val codec = createVideoEncoder(request.resolution, handler)
         val surface: Surface = codec.createInputSurface()
         codec.start()
+        cameraUsesBoottime = null
         encoder = codec
         handler.post(syncFrameTicker)
         request.provideSurface(surface, ContextCompat.getMainExecutor(context)) {
@@ -185,7 +189,16 @@ class CameraPipeline(
             buffer.position(info.offset)
             buffer.get(bytes)
             val isKey = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
-            val pts = videoPtsToMonotonicUs(info.presentationTimeUs, cameraUsesBoottime, bootMinusMonoUs)
+            val boottime = cameraUsesBoottime ?: run {
+              val monoUs = System.nanoTime() / 1000
+              val bootUs = SystemClock.elapsedRealtimeNanos() / 1000
+              bootMinusMonoUs = bootUs - monoUs
+              ptsAreBoottime(info.presentationTimeUs, monoUs, bootUs).also {
+                cameraUsesBoottime = it
+                Log.i(TAG, "video pts on ${if (it) "BOOTTIME" else "MONOTONIC"} (timestamp source REALTIME=$timestampSourceRealtime, boot-mono ${bootMinusMonoUs / 1000} ms)")
+              }
+            }
+            val pts = videoPtsToMonotonicUs(info.presentationTimeUs, boottime, bootMinusMonoUs)
             onVideoSample(EncodedSample(Track.VIDEO, pts, isKey, bytes))
           }
           codec.releaseOutputBuffer(index, false)

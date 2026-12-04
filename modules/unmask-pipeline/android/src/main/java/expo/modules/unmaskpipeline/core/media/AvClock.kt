@@ -9,9 +9,15 @@ fun audioFramePtsUs(framePosition: Long, tsFramePosition: Long, tsNanoTime: Long
   (tsNanoTime + (framePosition - tsFramePosition) * 1_000_000_000L / sampleRate) / 1000
 
 /**
- * Encoder pts from the camera surface follow the sensor timestamp source: BOOTTIME when
- * `SENSOR_INFO_TIMESTAMP_SOURCE == REALTIME`, otherwise (UNKNOWN) MONOTONIC in practice.
- * [bootMinusMonoUs] = `elapsedRealtimeNanos − nanoTime`, in µs, sampled at pipeline start.
+ * Whether encoder pts from the camera surface are on CLOCK_BOOTTIME rather than CLOCK_MONOTONIC:
+ * the clock a just-encoded frame is closer to. `SENSOR_INFO_TIMESTAMP_SOURCE` can't be trusted
+ * for this (the A50 reports REALTIME but its surface pts are MONOTONIC); CameraX's VideoCapture
+ * detects the time base from a frame the same way. The clocks only differ by the deep-sleep time
+ * since boot; when they agree, either answer gives the same pts.
  */
+fun ptsAreBoottime(ptsUs: Long, nowMonoUs: Long, nowBootUs: Long): Boolean =
+  kotlin.math.abs(nowBootUs - ptsUs) < kotlin.math.abs(nowMonoUs - ptsUs)
+
+/** [bootMinusMonoUs] = `elapsedRealtimeNanos − nanoTime`, in µs. */
 fun videoPtsToMonotonicUs(ptsUs: Long, cameraUsesBoottime: Boolean, bootMinusMonoUs: Long): Long =
   if (cameraUsesBoottime) ptsUs - bootMinusMonoUs else ptsUs
