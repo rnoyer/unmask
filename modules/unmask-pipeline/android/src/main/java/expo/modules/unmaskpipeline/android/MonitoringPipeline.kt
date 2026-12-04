@@ -46,7 +46,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -172,7 +174,12 @@ class MonitoringPipeline(
     val wanted = wantedCameraId()
     val previous = activeCameraId ?: return
     // A camera that failed is not retried on every settings change, only after cameraId changes.
-    if (wanted == previous || wanted == failedCameraId) return
+    if (wanted == previous) {
+      // Back on the camera in use after a fallback (cameraId changed since): the warning is stale.
+      if (failedCameraId == null) error = null
+      return
+    }
+    if (wanted == failedCameraId) return
     Log.i(TAG, "switching camera $previous → $wanted")
     recorder.resetForNewCamera()
     runCatching { camera.stop() }
@@ -181,7 +188,9 @@ class MonitoringPipeline(
       camera.start()
       error = null
     } catch (e: Exception) {
-      if (e is CancellationException) throw e // Stop during a switch is not a camera failure
+      // A Stop during a switch is not a camera failure; a CancellationException from the camera code
+      // itself (job still active) is.
+      if (e is CancellationException) currentCoroutineContext().ensureActive()
       // Never leave a "running" pipeline without a camera: go back to the previous one.
       Log.e(TAG, "camera $wanted failed to start; back to $previous", e)
       failedCameraId = wanted
@@ -191,7 +200,7 @@ class MonitoringPipeline(
         camera.start()
         error = "camera $wanted failed, using $previous: ${e.message ?: e}"
       } catch (e2: Exception) {
-        if (e2 is CancellationException) throw e2
+        if (e2 is CancellationException) currentCoroutineContext().ensureActive()
         Log.e(TAG, "camera $previous failed to restart", e2)
         state = "error"
         error = "camera failed: ${e2.message ?: e2}"

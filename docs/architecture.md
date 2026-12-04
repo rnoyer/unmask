@@ -265,7 +265,7 @@ GET  /api/cameras  → { cameras: [{ id: string, facing: "back"|"front"|"externa
                       the running service; a recording clip is kept as "stopped" and the engine restarts idle.
                       If the new camera fails to start, the previous one is used again: state stays "running"
                       with `error` set (cleared by the next successful switch), and that id is not retried
-                      until cameraId changes. state "error" means no camera works: Stop, then Start. Added 2026-12-04: the A50's back camera can't focus.)
+                      until cameraId changes. state "error" means no camera works: set cameraId to another camera (or null), then Stop and Start. Added 2026-12-04: the A50's back camera can't focus.)
 GET  /api/settings → Settings (src/core/settings schema)
 PUT  /api/settings   body: partial patch → 200 Settings | 400 { errors: string[] } | 503 { errors: ["app not responding"] }
 GET  /api/clips    → { clips: [{ id: string, startedAt: number, durationMs: number, sizeBytes: number,
