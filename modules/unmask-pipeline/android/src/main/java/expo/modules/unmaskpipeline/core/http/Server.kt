@@ -52,6 +52,7 @@ fun Application.unmaskModule(
 
   routing {
     get("/api/status") { call.respondJson(status.statusJson()) }
+    get("/api/cameras") { call.respondJson(status.camerasJson()) }
 
     get("/api/settings") { call.respondJson(settings.currentJson()) }
     put("/api/settings") {

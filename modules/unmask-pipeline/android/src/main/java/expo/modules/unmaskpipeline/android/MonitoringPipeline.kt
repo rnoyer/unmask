@@ -26,10 +26,13 @@ import expo.modules.unmaskpipeline.core.http.PreviewSource
 import expo.modules.unmaskpipeline.core.http.StatusProvider
 import expo.modules.unmaskpipeline.core.http.startServer
 import expo.modules.unmaskpipeline.core.http.unmaskModule
+import expo.modules.unmaskpipeline.core.pipeline.CameraDescription
 import expo.modules.unmaskpipeline.core.pipeline.JsSettingsGateway
 import expo.modules.unmaskpipeline.core.pipeline.NativeSettings
 import expo.modules.unmaskpipeline.core.pipeline.PipelineStatus
+import expo.modules.unmaskpipeline.core.pipeline.camerasJson
 import expo.modules.unmaskpipeline.core.pipeline.parseNativeSettings
+import expo.modules.unmaskpipeline.core.pipeline.resolveCameraId
 import io.ktor.server.engine.EmbeddedServer
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -107,8 +110,14 @@ class MonitoringPipeline(
     try {
       state = "starting"
       withContext(analysisDispatcher) { detector = LiteRtDetector.create(context) }
+      val ids = cameras.map { it.id }
+      val cameraId = resolveCameraId(settings.cameraId, ids, defaultCameraId(cameras))
+      if (settings.cameraId != null && settings.cameraId != cameraId) {
+        Log.w(TAG, "camera ${settings.cameraId} not available (have $ids): using $cameraId")
+      }
+      activeCameraId = cameraId
       camera = CameraPipeline(
-        context, owner, analysisExecutor, ::analyze,
+        context, owner, cameraId, analysisExecutor, ::analyze,
         onVideoFormat = { recorder.onVideoFormat(it) },
         onVideoSample = { recorder.onSample(it) },
       )
@@ -123,7 +132,7 @@ class MonitoringPipeline(
       server = startServer(8080) { unmaskModule(statusProvider, gateway, clipStore, previewSource, liveFeed, AssetDashboard(context.assets)) }
       state = "running"
       scope.launch { statusLoop() }
-      Log.i(TAG, "started: model ${detector?.info?.file} on ${detector?.accelerator}")
+      Log.i(TAG, "started: model ${detector?.info?.file} on ${detector?.accelerator}, camera $activeCameraId")
     } catch (e: Throwable) {
       state = "error"
       error = e.message ?: e.toString()
@@ -294,8 +303,13 @@ class MonitoringPipeline(
       null
     }
 
+  private val cameras: List<CameraDescription> by lazy { listCameras(context) }
+  @Volatile private var activeCameraId: String? = null
+
   private val statusProvider = object : StatusProvider {
     override fun statusJson() = this@MonitoringPipeline.statusJson()
+    override fun camerasJson() =
+      camerasJson(cameras, defaultCameraId(cameras), activeCameraId.takeIf { state == "running" })
   }
   private val clipStore = object : ClipStore {
     override fun list() = clipFiles.list()

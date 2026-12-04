@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.SharedFlow
 interface StatusProvider {
   /** §6.3.1 status object. */
   fun statusJson(): String
+
+  /** §6.3.1 `GET /api/cameras` body. */
+  fun camerasJson(): String
 }
 
 interface SettingsGateway {

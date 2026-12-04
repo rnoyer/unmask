@@ -8,6 +8,8 @@ data class NativeSettings(
   val minScore: Map<String, Float>,
   val preRollEnabled: Boolean,
   val preRollMs: Long,
+  /** Camera2 id; null = the default back camera. */
+  val cameraId: String? = null,
 ) {
   companion object {
     /** Same values as DEFAULT_SETTINGS in src/core/settings. */
@@ -25,5 +27,6 @@ fun parseNativeSettings(json: String?): NativeSettings {
     minScore = d.minScore.mapValues { (cls, def) -> scores?.optDouble(cls)?.takeIf { !it.isNaN() }?.toFloat() ?: def },
     preRollEnabled = if (o.has("preRollEnabled")) o.optBoolean("preRollEnabled", d.preRollEnabled) else d.preRollEnabled,
     preRollMs = o.optLong("preRollMs", d.preRollMs).takeIf { it >= 0 } ?: d.preRollMs,
+    cameraId = if (o.isNull("cameraId")) null else o.optString("cameraId").takeIf { it.isNotEmpty() },
   )
 }

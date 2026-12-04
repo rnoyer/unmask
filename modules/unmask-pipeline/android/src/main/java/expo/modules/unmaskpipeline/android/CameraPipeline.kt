@@ -52,12 +52,19 @@ import kotlinx.coroutines.withContext
 class CameraPipeline(
   private val context: Context,
   private val owner: LifecycleOwner,
+  /** Camera2 id to bind (resolved from the setting by the caller). */
+  private val cameraId: String,
   private val analysisExecutor: ExecutorService,
   private val analyzer: (ImageProxy) -> Unit,
   private val onVideoFormat: (MediaFormat) -> Unit,
   private val onVideoSample: (EncodedSample) -> Unit,
 ) {
   private var provider: ProcessCameraProvider? = null
+
+  @OptIn(ExperimentalCamera2Interop::class)
+  private val selector = CameraSelector.Builder()
+    .addCameraFilter { infos -> infos.filter { Camera2CameraInfo.from(it).cameraId == cameraId } }
+    .build()
   private var preview: Preview? = null
   @Volatile private var encoder: MediaCodec? = null
   private var encoderThread: HandlerThread? = null
@@ -94,7 +101,7 @@ class CameraPipeline(
       }
     }
     p.unbindAll()
-    val camera = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, analysis)
+    val camera = p.bindToLifecycle(owner, selector, analysis)
     timestampSourceRealtime = timestampSourceIsRealtime(camera.cameraInfo)
   }
 
@@ -133,7 +140,7 @@ class CameraPipeline(
         }
       }
       preview = pv
-      p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, pv)
+      p.bindToLifecycle(owner, selector, pv)
     } else if (!on && preview != null) {
       p.unbind(preview)
       preview = null

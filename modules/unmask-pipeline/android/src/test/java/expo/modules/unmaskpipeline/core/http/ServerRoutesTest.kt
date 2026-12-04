@@ -54,6 +54,7 @@ class ServerRoutesTest {
 
     val status = object : StatusProvider {
       override fun statusJson() = """{"state":"running","fps":14.7}"""
+      override fun camerasJson() = """{"cameras":[{"id":"0"}]}"""
     }
     val settings = object : SettingsGateway {
       override fun currentJson() = """{"minScore":0.4}"""
@@ -98,6 +99,14 @@ class ServerRoutesTest {
     assertEquals(HttpStatusCode.OK, r.status)
     assertTrue(r.contentType()!!.match(ContentType.Application.Json))
     assertEquals("""{"state":"running","fps":14.7}""", r.bodyAsText())
+  }
+
+  @Test
+  fun camerasReturnsProviderJson() = withServer {
+    val r = client.get("/api/cameras")
+    assertEquals(HttpStatusCode.OK, r.status)
+    assertTrue(r.contentType()!!.match(ContentType.Application.Json))
+    assertEquals("""{"cameras":[{"id":"0"}]}""", r.bodyAsText())
   }
 
   @Test

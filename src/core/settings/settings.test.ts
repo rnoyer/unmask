@@ -62,3 +62,25 @@ test('nested __proto__ key in a patch is reported by name', () => {
   expect(r.ok).toBe(false);
   expect(!r.ok && r.errors.join('\n')).toContain('__proto__');
 });
+
+test('cameraId defaults to null (the phone default back camera) when missing', () => {
+  // Settings persisted before cameraId existed must still load.
+  const { cameraId: _omit, ...old } = DEFAULT_SETTINGS;
+  const r = parseSettings(old);
+  expect(r.ok && r.value.cameraId).toBeNull();
+});
+
+test('cameraId accepts a camera id string or null', () => {
+  for (const cameraId of ['0', '1', '52', null]) {
+    const r = applySettingsPatch(DEFAULT_SETTINGS, { cameraId });
+    expect(r.ok && r.value.cameraId).toBe(cameraId);
+  }
+});
+
+test('cameraId rejects junk', () => {
+  for (const cameraId of ['', 'x'.repeat(33), '../0', 3]) {
+    const r = applySettingsPatch(DEFAULT_SETTINGS, { cameraId });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]).toMatch(/^cameraId: /);
+  }
+});

@@ -21,4 +21,12 @@ class NativeSettingsTest {
     assertEquals(NativeSettings.DEFAULT.copy(inferenceRate = 3), parseNativeSettings("""{"inferenceRate":3}"""))
     assertEquals(NativeSettings(5, mapOf("person" to 0.5f, "trash_bag" to 0.4f), true, 10_000), NativeSettings.DEFAULT)
   }
+
+  @Test
+  fun cameraIdIsReadAndNullMeansDefault() {
+    assertEquals("1", parseNativeSettings("""{"cameraId":"1"}""").cameraId)
+    assertEquals(null, parseNativeSettings("""{"cameraId":null}""").cameraId)
+    assertEquals(null, parseNativeSettings("""{"inferenceRate":3}""").cameraId)
+    assertEquals(null, NativeSettings.DEFAULT.cameraId)
+  }
 }

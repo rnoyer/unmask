@@ -6,7 +6,7 @@ import type { PipelineStatus } from '../core/api/types';
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
 import { createEngineRunner } from './engine-runner';
 import { nativePipeline } from './native';
-import { handleSettingsRequest, loadSettings } from './settings-bridge';
+import { handleSettingsRequest, loadSettings, needsPipelineRestart } from './settings-bridge';
 
 type Runner = ReturnType<typeof createEngineRunner>;
 
@@ -22,6 +22,8 @@ export function useMonitoring() {
   const lastT = useRef(0);
   const [status, setStatus] = useState<PipelineStatus | null>(readStatus);
   const [running, setRunning] = useState(false);
+  const runningRef = useRef(false);
+  const restart = useRef<() => Promise<void>>(async () => {});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,7 +34,9 @@ export function useMonitoring() {
         runner.current?.onDetections(e);
       }),
       UnmaskPipeline.addListener('onSettingsRequest', (e) => {
-        settings.current = handleSettingsRequest(nativePipeline, settings.current, e);
+        const prev = settings.current;
+        settings.current = handleSettingsRequest(nativePipeline, prev, e);
+        if (runningRef.current && needsPipelineRestart(prev, settings.current)) void restart.current();
       }),
       UnmaskPipeline.addListener('onStatus', (e) => setStatus(e as unknown as PipelineStatus)),
     ];
@@ -46,6 +50,7 @@ export function useMonitoring() {
       if (!granted) throw new Error('Camera and microphone permissions are required.');
       runner.current = createEngineRunner(nativePipeline, () => settings.current);
       await UnmaskPipeline.start();
+      runningRef.current = true;
       setRunning(true);
     } catch (e) {
       runner.current = null;
@@ -57,10 +62,20 @@ export function useMonitoring() {
     // Finish a recording clip as "stopped" before the pipeline goes away.
     runner.current?.stop(lastT.current + 1);
     runner.current = null;
+    runningRef.current = false;
     await UnmaskPipeline.stop();
     setRunning(false);
     setStatus(readStatus());
   }, []);
+
+  // A camera switch from the dashboard: the clip in progress finishes as "stopped", then the
+  // pipeline starts again on the new camera.
+  useEffect(() => {
+    restart.current = async () => {
+      await stop();
+      await start();
+    };
+  }, [start, stop]);
 
   return { status, running, error, start, stop };
 }

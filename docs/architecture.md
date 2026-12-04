@@ -257,6 +257,10 @@ native plan, Task 6, after the spikes).
 GET  /api/status   → { state: "stopped"|"running"|"error", phase: "idle"|"recording"|"deciding"|"tail"|null,
                        fps: number, inferenceMs: number, batteryTempC: number|null, thermalStatus: number|null,
                        freeBytes: number, storageWarning: boolean, preRollActive: boolean, uptimeS: number, error?: string }
+GET  /api/cameras  → { cameras: [{ id: string, facing: "back"|"front"|"external", focalMm: number|null,
+                                   autofocus: boolean, isDefault: boolean, active: boolean }] }
+                     (the cameras the app can open; Settings.cameraId picks one, null = the default back camera;
+                      changing it restarts the pipeline. Added 2026-12-04: the A50's back camera can't focus.)
 GET  /api/settings → Settings (src/core/settings schema)
 PUT  /api/settings   body: partial patch → 200 Settings | 400 { errors: string[] } | 503 { errors: ["app not responding"] }
 GET  /api/clips    → { clips: [{ id: string, startedAt: number, durationMs: number, sizeBytes: number,

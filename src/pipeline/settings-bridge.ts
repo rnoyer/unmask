@@ -42,3 +42,6 @@ export function handleSettingsRequest(
   native.applySettingsJson(JSON.stringify(r.value));
   return r.value;
 }
+
+/** The camera is bound at pipeline start: switching it means a stop/start. */
+export const needsPipelineRestart = (prev: Settings, next: Settings) => prev.cameraId !== next.cameraId;
