@@ -2,6 +2,7 @@ package expo.modules.unmaskpipeline.android
 
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CaptureRequest
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -15,8 +16,10 @@ import android.util.Size
 import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExtendableBuilder
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -81,6 +84,7 @@ class CameraPipeline(
       )
       .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
       .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+      .also(::continuousVideoFocus)
       .build()
     analysis.setAnalyzer(analysisExecutor) { image ->
       try {
@@ -109,6 +113,7 @@ class CameraPipeline(
             .setResolutionStrategy(ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
             .build(),
         )
+        .also(::continuousVideoFocus)
         .build()
       pv.setSurfaceProvider(ContextCompat.getMainExecutor(context)) { request ->
         if (encoder != null) {
@@ -226,6 +231,17 @@ class CameraPipeline(
         cont.resumeWithException(e)
       }
     }, ContextCompat.getMainExecutor(context))
+  }
+
+  /**
+   * CONTINUOUS_VIDEO autofocus on every use case (CameraX defaults to CONTINUOUS_PICTURE, which on
+   * the A50 settled in PASSIVE_UNFOCUSED). Set on both, so the combined capture request agrees.
+   */
+  @OptIn(ExperimentalCamera2Interop::class)
+  private fun continuousVideoFocus(builder: ExtendableBuilder<*>) {
+    Camera2Interop.Extender(builder).setCaptureRequestOption(
+      CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO,
+    )
   }
 
   @OptIn(ExperimentalCamera2Interop::class)
