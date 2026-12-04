@@ -21,7 +21,7 @@
       "package": "com.unmask.app"
     },
     "web": {
-      "output": "server",
+      "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

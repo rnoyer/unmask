@@ -46,7 +46,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "jest"
+    "test": "jest",
+    "build:dashboard": "expo export -p web && node scripts/build-dashboard.mjs"
   },
   "private": true,
   "jest": {

@@ -61,3 +61,8 @@ ml/.env
 # local Expo module build outputs
 modules/*/android/build/
 modules/*/android/.gradle/
+
+# Dashboard web export copied into the APK by `npm run build:dashboard` (the placeholder stays tracked)
+modules/unmask-pipeline/android/src/main/assets/dashboard/*
+!modules/unmask-pipeline/android/src/main/assets/dashboard/index.html
+modules/unmask-pipeline/android/src/main/assets/models/
