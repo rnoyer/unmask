@@ -38,6 +38,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,7 +74,10 @@ class MonitoringPipeline(
   private val owner: LifecycleOwner,
   private val events: () -> PipelineEvents?,
 ) {
-  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  private val scope = CoroutineScope(
+    SupervisorJob() + Dispatchers.Default +
+      CoroutineExceptionHandler { _, e -> Log.e(TAG, "pipeline control failed", e) },
+  )
   /** Serialises encoder on/off and camera switches (review #3: concurrent toggles raced). */
   private val control = Mutex()
   private val store = SettingsStore(context)
@@ -127,6 +131,8 @@ class MonitoringPipeline(
       control.withLock { applyEncodersLocked() }
       server = startServer(8080) { unmaskModule(statusProvider, gateway, clipStore, previewSource, liveFeed, AssetDashboard(context.assets)) }
       state = "running"
+      // Re-review #5: a cameraId change that landed during start was skipped; apply it now.
+      scope.launch { control.withLock { switchCameraLocked() } }
       scope.launch { statusLoop() }
       Log.i(TAG, "started: model ${detector?.info?.file} on ${detector?.accelerator}, camera $activeCameraId")
     } catch (e: Throwable) {
@@ -137,12 +143,16 @@ class MonitoringPipeline(
     }
   }
 
-  private fun newCamera(): CameraPipeline {
+  private fun wantedCameraId(): String {
     val ids = cameras.map { it.id }
     val cameraId = resolveCameraId(settings.cameraId, ids, defaultCameraId(cameras))
     if (settings.cameraId != null && settings.cameraId != cameraId) {
       Log.w(TAG, "camera ${settings.cameraId} not available (have $ids): using $cameraId")
     }
+    return cameraId
+  }
+
+  private fun newCamera(cameraId: String = wantedCameraId()): CameraPipeline {
     activeCameraId = cameraId
     return CameraPipeline(
       context, owner, cameraId, analysisExecutor, ::analyze,
@@ -158,13 +168,30 @@ class MonitoringPipeline(
    */
   private suspend fun switchCameraLocked() {
     if (state != "running") return
-    val wanted = resolveCameraId(settings.cameraId, cameras.map { it.id }, defaultCameraId(cameras))
-    if (wanted == activeCameraId) return
-    Log.i(TAG, "switching camera $activeCameraId → $wanted")
+    val wanted = wantedCameraId()
+    val previous = activeCameraId ?: return
+    if (wanted == previous) return
+    Log.i(TAG, "switching camera $previous → $wanted")
     recorder.resetForNewCamera()
-    camera.stop()
-    camera = newCamera()
-    camera.start()
+    runCatching { camera.stop() }
+    try {
+      camera = newCamera(wanted)
+      camera.start()
+    } catch (e: Exception) {
+      // Re-review #2: never leave a "running" pipeline without a camera. Go back to the previous one.
+      Log.e(TAG, "camera $wanted failed to start; back to $previous", e)
+      runCatching { camera.stop() }
+      try {
+        camera = newCamera(previous)
+        camera.start()
+        error = "camera $wanted failed: ${e.message ?: e}"
+      } catch (e2: Exception) {
+        Log.e(TAG, "camera $previous failed to restart", e2)
+        state = "error"
+        error = "camera failed: ${e2.message ?: e2}"
+        return
+      }
+    }
     applyEncodersLocked()
   }
 

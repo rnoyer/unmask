@@ -64,6 +64,7 @@ test('runner stop finishes a recording clip', () => {
 
 test('a failing native call does not throw out of the runner (review #5)', () => {
   // The native pipeline was killed: its clip calls throw ERR_NOT_RUNNING.
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
   const native = new FakeNative();
   native.finishClip = () => {
     throw new Error('ERR_NOT_RUNNING');
@@ -72,4 +73,22 @@ test('a failing native call does not throw out of the runner (review #5)', () =>
   for (const e of asEvents(timeline(2000, leavesBag))) runner.onDetections(e);
   expect(() => runner.stop(2200)).not.toThrow();
   expect(native.phases().at(-1)).toBe('idle');
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
+});
+
+test('restart finishes a recording clip, reports idle, then runs a fresh engine (re-review #1)', () => {
+  const native = new FakeNative();
+  const runner = createEngineRunner(native, () => SETTINGS);
+  const events = asEvents(timeline(30000, leavesBag));
+  for (const e of events.filter((e) => e.t <= 2000)) runner.onDetections(e);
+  runner.restart(2100);
+  expect(native.clipCalls()).toEqual([
+    ['startClip', true],
+    ['finishClip', true, 'stopped'],
+  ]);
+  expect(native.phases().at(-1)).toBe('idle');
+  // The fresh engine confirms the person again and opens a new clip.
+  for (const e of asEvents(timeline(2000, () => [PERSON])).map((e) => ({ ...e, t: e.t + 3000 }))) runner.onDetections(e);
+  expect(native.clipCalls().at(-1)).toEqual(['startClip', true]);
 });

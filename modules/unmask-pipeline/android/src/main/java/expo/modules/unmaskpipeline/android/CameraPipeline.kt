@@ -133,10 +133,11 @@ class CameraPipeline(
         codec.start()
         cameraUsesBoottime = null
         encoder = codec
-        handler.post(syncFrameTicker)
+        val ticker = syncFrameTicker(codec, handler)
+        handler.post(ticker)
         request.provideSurface(surface, ContextCompat.getMainExecutor(context)) {
           // The camera no longer draws into the surface: finish and release this encoder.
-          releaseEncoder(codec, surface, thread, handler)
+          releaseEncoder(codec, surface, thread, handler, ticker)
         }
       }
       preview = pv
@@ -158,22 +159,24 @@ class CameraPipeline(
     }
   }
 
-  private val syncFrameTicker = object : Runnable {
+  /** A keyframe every 1 s for one encoder session; stops when [codec] is no longer current (re-review #4). */
+  private fun syncFrameTicker(codec: MediaCodec, handler: Handler) = object : Runnable {
     override fun run() {
-      val codec = encoder ?: return
+      if (encoder !== codec) return
       runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
-      encoderHandler?.postDelayed(this, 1000)
+      handler.postDelayed(this, 1000)
     }
   }
 
   suspend fun stop() = withContext(Dispatchers.Main) {
+    encoder = null // late output of the old encoder is dropped from now on
     provider?.unbindAll() // fires the surface result listener → encoder released
     preview = null
     provider = null
   }
 
-  private fun releaseEncoder(codec: MediaCodec, surface: Surface, thread: HandlerThread, handler: Handler) {
-    handler.removeCallbacks(syncFrameTicker)
+  private fun releaseEncoder(codec: MediaCodec, surface: Surface, thread: HandlerThread, handler: Handler, ticker: Runnable) {
+    handler.removeCallbacks(ticker)
     if (encoder === codec) encoder = null
     handler.post {
       runCatching { codec.stop() }
@@ -197,6 +200,12 @@ class CameraPipeline(
 
       override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
         try {
+          if (codec !== encoder) {
+            // Re-review #3: an old encoder draining after unbind/switch; its samples must not reach
+            // the ring or a clip of the new session.
+            codec.releaseOutputBuffer(index, false)
+            return
+          }
           val buffer = codec.getOutputBuffer(index)
           val isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
           if (buffer != null && info.size > 0 && !isConfig) {
@@ -226,7 +235,9 @@ class CameraPipeline(
         Log.e(TAG, "video encoder error", e)
       }
 
-      override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = onVideoFormat(format)
+      override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
+        if (codec === encoder) onVideoFormat(format)
+      }
     }, handler)
     codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
     return codec

@@ -62,5 +62,12 @@ export function createEngineRunner(native: PipelineNative, getSettings: () => Se
       execute(r.commands);
       reportPhase(t);
     },
+    /**
+     * Camera switch: finish an open clip as "stopped" (a no-op natively if native already closed
+     * it), report idle, and go on with a fresh engine (its snapshot belongs to the old camera).
+     */
+    restart(t: number) {
+      this.stop(t);
+    },
   };
 }

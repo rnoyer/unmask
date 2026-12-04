@@ -35,11 +35,10 @@ export function useMonitoring() {
       UnmaskPipeline.addListener('onSettingsRequest', (e) => {
         const prev = settings.current;
         settings.current = handleSettingsRequest(nativePipeline, prev, e);
-        // Native rebinds the camera in the running service; the engine starts over (its clip was
-        // kept as "stopped" natively).
-        if (runningRef.current && cameraChanged(prev, settings.current)) {
-          runner.current = createEngineRunner(nativePipeline, () => settings.current);
-        }
+        // Native rebinds the camera in the running service; the engine starts over. restart()
+        // finishes the open clip as "stopped" even when native keeps the same camera (e.g. null →
+        // the default id), and reports idle.
+        if (runningRef.current && cameraChanged(prev, settings.current)) runner.current?.restart(lastT.current + 1);
       }),
       UnmaskPipeline.addListener('onStatus', (e) => setStatus(e as unknown as PipelineStatus)),
     ];
