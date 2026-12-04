@@ -9,23 +9,23 @@ Setup: models and `manifest.json` in `/sdcard/Android/data/com.unmask.app/files/
 S2 choice, `probe-320-w8a32.tflite` on GPU (`LiteRtDetector.DEFAULT_MODEL`).
 Phone IP: `adb shell ip -4 addr show wlan0`.
 
-- [ ] **1. Permissions and notification.** Tap **Pipeline start** and grant camera and microphone.
+- [x] **1. Permissions and notification.** Tap **Pipeline start** and grant camera and microphone.
   Expected: the status bar shows the eye icon and the notification "Monitoring"; the status
   returns `state: "running"`. Denying notifications (API 33+) does not block monitoring.
-- [ ] **2. Status over the LAN.** `curl http://<phone-ip>:8080/api/status`.
+- [x] **2. Status over the LAN.** `curl http://<phone-ip>:8080/api/status`.
   Expected: §6.3.1 JSON with `state: "running"`, `fps` ≈ 15, `inferenceMs` > 0,
   `preRollActive: true` (pre-roll on by default).
-- [ ] **3. MJPEG preview.** Open `http://<phone-ip>:8080/stream.mjpeg` in a PC browser.
+- [x] **3. MJPEG preview.** Open `http://<phone-ip>:8080/stream.mjpeg` in a PC browser.
   Expected: live upright picture at ~3 fps; stopping the page and reopening it works.
-- [ ] **4. Kept clip with sound.** **Clip start**, talk for ~10 s, **Clip keep**. Then
+- [x] **4. Kept clip with sound.** **Clip start**, talk for ~10 s, **Clip keep**. Then
   `curl http://<phone-ip>:8080/api/clips` and download `/api/clips/<id>`.
   Expected: the clip is listed (reason `new_bag`, `durationMs` ≈ pre-roll + recording time,
   thumbnail URL works), plays upright with sound in sync, starts ~10 s before **Clip start**
   (pre-roll).
-- [ ] **5. Discarded clip leaves nothing.** **Clip start**, wait 5 s, **Clip discard**.
+- [x] **5. Discarded clip leaves nothing.** **Clip start**, wait 5 s, **Clip discard**.
   Expected: `adb shell run-as com.unmask.app ls files/clips` (debug build) or `/api/clips` shows
   no new clip and no `.part` file.
-- [ ] **6. Screen off for 10 min.** Note `fps` and the detection rate (`adb logcat -s UnmaskPipeline`)
+- [x] **6. Screen off for 10 min.** Note `fps` and the detection rate (`adb logcat -s UnmaskPipeline`)
   with the screen on, press power, wait 10 min, then `curl …/api/status` from the PC (screen still off).
   Expected: the API answers, and `fps` and the detection rate are > 0 and within 20 % of the
   screen-on values (the camera is bound to the service's `LifecycleOwner`, not the activity).
@@ -34,4 +34,15 @@ Phone IP: `adb shell ip -4 addr show wlan0`.
 
 ## Results
 
-_Not run yet._
+A50 (Android 11), release build, on USB at a desk, 2026-12-04 evening. Pipeline started from
+the monitoring screen (`index.tsx` **Start**); clips driven from `/spikes`.
+
+| Item | Result |
+|---|---|
+| 1 | Pass. Notification "Monitoring" / "Unmask is watching the camera"; status `running`. |
+| 2 | Pass. `fps` 16.3, `inferenceMs` 66–89 (EMA), `preRollActive: true`, `phase: "idle"`. First run showed `phase: null` while running and could leak `state: "starting"`: fixed in 9a0290a. |
+| 3 | Pass. ~2.8 JPEG/s, 480×640 portrait, upright; reopening works. `/` serves the placeholder page. |
+| 4 | **Failed first, pass after fix 9a0290a.** First clip: audio 6091 s after video, `durationMs` 6 170 522 (video pts clock: the A50 reports a REALTIME timestamp source but the encoder surface is MONOTONIC; boot − monotonic was 6144 s). After the fix: 26.0 s clip for a 12 s recording (`startedAt` ≈ 10 s before **Clip start** = pre-roll), audio 0.011–25.88 s, video 1280×720 rotation −90 (plays portrait), keyframes every ~1 s, thumbnail upright, `Content-Disposition: attachment; filename="<id>.mp4"`, `DELETE` 204. Speech-in-sync check: during the Task 12 walk-through. |
+| 5 | Pass (API): no new clip listed. The `.part` deletion is covered by `ClipFilesTest`; not inspectable on a release build. |
+| 6 | Pass. Screen on: 16.4 fps, detections 5.0 Hz (WS count over 20 s). After 10 min with the display OFF: 16.5 fps, 5.05 Hz, API answering. |
+| 7 | Not run yet. |
