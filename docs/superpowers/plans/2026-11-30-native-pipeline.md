@@ -131,7 +131,7 @@ AudioRecord (mono, 44.1 kHz) feeds a MediaCodec AAC-LC encoder at 64 kbit/s. Med
 
 - [x] **Step 1:** Implement it. Add `litert-gpu` (already in the deps).
 - [x] **Step 2:** On the A50, run every probe file × {CPU, GPU} × 200 runs. If GPU init fails, record the error and keep going. _(emulator 2026-12-02; A50 pending; GPU fails on the emulator)_
-- [ ] **Step 3:** Run the best two configs in sustained mode at 5 Hz for 10 minutes each, with the screen on. _(emulator only: 2 min, one config; A50 10 min × 2 to do)_
+- [x] **Step 3:** Run the best two configs in sustained mode at 5 Hz for 10 minutes each, with the screen on. _(A50 2026-12-04: both configs 10 min, see S2.md)_
 - [x] **Step 4:** Fill `docs/spikes/S2.md` with a table: file, accelerator, init ms, mean ms, p95 ms, output shape, sustained temps. _(emulator 2026-12-02; A50 pending, provisional)_
   - **Pass:** at least one config has p95 ≤ 120 ms at 5 Hz sustained, and battery temperature ≤ 42 °C after 10 min.
   - **Choice:** the passing config with the lowest p95; prefer an `end2end` layout on a tie (the probe produced no `end2end` LiteRT file, so in practice this is the lowest p95). If none passes, choose the fastest overall. The chosen variant (imgsz, quantize, accelerator) goes in S2.md.
@@ -148,11 +148,11 @@ AudioRecord (mono, 44.1 kHz) feeds a MediaCodec AAC-LC encoder at 64 kbit/s. Med
 **What it does:** the service emits `onHeartbeat` every second. JS calls `ackHeartbeat(n)` straight from the listener, and native records the latency `elapsedRealtime − sentAt`. Request `POST_NOTIFICATIONS` only when `Build.VERSION.SDK_INT >= 33`.
 
 - [x] **Step 1:** Implement it. Start the service with `ContextCompat.startForegroundService` while the app is visible. Call `startForeground(id, notification, FOREGROUND_SERVICE_TYPE_CAMERA or FOREGROUND_SERVICE_TYPE_MICROPHONE)` on API 29+.
-- [ ] **Step 2:** Build and run the release build. Start the heartbeat, then run three 10-minute scenarios: _(emulator: (a) passed; (b), (c) not finished; A50 to do)_
+- [x] **Step 2:** Build and run the release build. Start the heartbeat, then run three 10-minute scenarios: _(A50 2026-12-04: all three pass)_
   - (a) screen on, app foreground;
   - (b) screen off;
   - (c) app in the background (home button), screen on.
-- [ ] **Step 3:** Fill `docs/spikes/S3.md`: sent, acked and max latency for each scenario. _(partial, see S3.md)_
+- [x] **Step 3:** Fill `docs/spikes/S3.md`: sent, acked and max latency for each scenario.
   - **Pass (per scenario):** acked/sent ≥ 99% and max latency ≤ 2000 ms.
   - **Mitigation to adopt** (spec §6.2 open risk): if (b) passes, there's nothing to do. If only (a) passes, the monitoring screen stays in the foreground with keep-awake and brightness dimmed (`expo-keep-awake` + `expo-brightness`). If (a) fails, port the engine to Kotlin (a new plan).
 - [x] **Step 4:** Commit with `git commit -am "spike(S3): JS event delivery under foreground service"` (after `git add`). _(code committed d0065ce)_
@@ -171,23 +171,23 @@ AudioRecord (mono, 44.1 kHz) feeds a MediaCodec AAC-LC encoder at 64 kbit/s. Med
 - Temperatures: the same as S2.
 
 - [x] **Step 1:** Implement it. _(code committed d0065ce, review fixes 7f36204)_
-- [ ] **Step 2:** Run two 60-minute soaks on the release build, with the phone at the window and charging as it will be in use: (a) encoders always on; (b) encoders off. _(not run)_
-- [ ] **Step 3:** Fill `docs/spikes/S4.md`. _(not run)_
+- [x] **Step 2:** Run two 60-minute soaks on the release build, with the phone at the window and charging as it will be in use: (a) encoders always on; (b) encoders off. _(A50 2026-12-04, at the desk on USB instead of the window: the user's choice)_
+- [x] **Step 3:** Fill `docs/spikes/S4.md`.
   - **Decision rule:** keep pre-roll if, in (a), `tempMaxC ≤ 45` and `tempMaxC(a) − tempMaxC(b) ≤ 5`. Otherwise pre-roll is disabled by default: the setting stays, with default `preRollEnabled=false`.
-- [ ] **Step 4:** Commit with `git commit -am "spike(S4): pre-roll soak"` (after `git add`).
+- [x] **Step 4:** Commit with `git commit -am "spike(S4): pre-roll soak"` (after `git add`).
 
 ---
 
 ### Task 6: Decision checkpoint (docs only)
 
-- [ ] **Step 1:** Update `docs/architecture.md` with the S1–S4 outcomes:
+- [x] **Step 1:** Update `docs/architecture.md` with the S1–S4 outcomes:
   - §6.1: the chosen resolutions, inference variant and accelerator.
   - §6.2: the S3 mitigation.
   - Pre-roll kept or default-off.
-- [ ] **Step 2:** Add §6.3.1 "JSON contract" to the spec, verbatim from the block below. Update §6.1 bridge functions to the list in Task 11.
-- [ ] **Step 3:** Update the feature map: "Device spikes" → done; "Pre-roll" → done (kept) or to do (default off, with a note).
-- [ ] **Step 4:** If S2 chose a non-default inference input size or the S4 rule disables pre-roll, change `DEFAULT_SETTINGS` (`preRollEnabled`) in `src/core/settings` and its test in the same commit.
-- [ ] **Step 5:** Commit with `git commit -am "docs: record spike outcomes and JSON contract"`
+- [x] **Step 2:** Add §6.3.1 "JSON contract" to the spec, verbatim from the block below. Update §6.1 bridge functions to the list in Task 11.
+- [x] **Step 3:** Update the feature map: "Device spikes" → done; "Pre-roll" → done (kept) or to do (default off, with a note).
+- [x] **Step 4:** If S2 chose a non-default inference input size or the S4 rule disables pre-roll, change `DEFAULT_SETTINGS` (`preRollEnabled`) in `src/core/settings` and its test in the same commit.
+- [x] **Step 5:** Commit with `git commit -am "docs: record spike outcomes and JSON contract"`
 
 **JSON contract (§6.3.1):**
 ```
@@ -234,17 +234,17 @@ Clip id: "yyyyMMdd-HHmmss" (local time), with suffix "-2", "-3"… on collision.
 
 **Snapshot rule:** start at the first video keyframe, and keep audio only from that keyframe's pts onward. If there's no keyframe yet, return an empty list.
 
-- [ ] **Step 1: Write the failing tests.** Video runs at 15 fps with a keyframe every 15 frames (1 s); audio is one sample every 23 220 µs. Each test fills the buffer from 0 to 12 s with `maxDurationUs = 10_000_000`:
+- [x] **Step 1: Write the failing tests.** Video runs at 15 fps with a keyframe every 15 frames (1 s); audio is one sample every 23 220 µs. Each test fills the buffer from 0 to 12 s with `maxDurationUs = 10_000_000`:
   - `snapshotStartsAtKeyframe`: the first element is VIDEO and a keyframe.
   - `coversAtLeastMaxDuration`: last video pts − first pts ≥ 10 s and < 11 s.
   - `audioAlignedToFirstKeyframe`: no AUDIO pts is below the first keyframe's pts.
   - `emptyBeforeFirstKeyframe`: only non-key video frames gives an empty snapshot.
   - `shrinkMaxDurationEvictsOnNextAdd`: setting `maxDurationUs = 2_000_000`, then one more add, leaves the coverage between 2 s and 3 s.
   - `sizeBytesTracksContent`.
-- [ ] **Step 2: Run** `./gradlew :<module-project>:testDebugUnitTest --tests '*SampleRingBufferTest*'`. Expected: FAIL.
-- [ ] **Step 3: Implement it** with an `ArrayDeque`.
-- [ ] **Step 4: Run** the tests. Expected: PASS.
-- [ ] **Step 5: Commit** with `git commit -m "feat(native): keyframe-aligned encoded sample ring buffer"` (after `git add`).
+- [x] **Step 2: Run** `./gradlew :<module-project>:testDebugUnitTest --tests '*SampleRingBufferTest*'`. Expected: FAIL.
+- [x] **Step 3: Implement it** with an `ArrayDeque`.
+- [x] **Step 4: Run** the tests. Expected: PASS.
+- [x] **Step 5: Commit** with `git commit -m "feat(native): keyframe-aligned encoded sample ring buffer"` (after `git add`).
 
 ---
 
@@ -273,18 +273,18 @@ Clip id: "yyyyMMdd-HHmmss" (local time), with suffix "-2", "-3"… on collision.
   ```
   `ClipIndex` is not needed. Skip it if `ClipFiles.list()` covers it.
 
-- [ ] **Step 1: Write the failing tests** (JUnit `TemporaryFolder`):
+- [x] **Step 1: Write the failing tests** (JUnit `TemporaryFolder`):
   - `newTempIdFormatAndCollisionSuffix`: two calls in the same second give `20261130-142501` and `20261130-142501-2`.
   - `keepRenamesAndIndexes`.
   - `discardDeletesPart`.
   - `listNewestFirst`.
   - `deleteRemovesAllFiles`.
   - `rebaseSubtractsAndDropsEarlier`.
-- [ ] **Step 2: Run** the tests. Expected: FAIL.
-- [ ] **Step 3: Implement** the code. Use `org.json` for the `.json` sidecar (the JVM tests use the `org.json:json` test dependency).
-- [ ] **Step 4: Run** the tests. Expected: PASS.
-- [ ] **Step 5: Device check.** Reuse the S1 spike path with `Mp4ClipWriter` and a ring-buffer snapshot, then run the ffprobe check from Task 2. Expected: the file plays, and starts within about 1 s of the snapshot start.
-- [ ] **Step 6: Commit** with `git commit -m "feat(native): clip files, timestamp rebase, MP4 writer"` (after `git add`).
+- [x] **Step 2: Run** the tests. Expected: FAIL.
+- [x] **Step 3: Implement** the code. Use `org.json` for the `.json` sidecar (the JVM tests use the `org.json:json` test dependency).
+- [x] **Step 4: Run** the tests. Expected: PASS.
+- [x] **Step 5: Device check.** Reuse the S1 spike path with `Mp4ClipWriter` and a ring-buffer snapshot, then run the ffprobe check from Task 2. Expected: the file plays, and starts within about 1 s of the snapshot start. _(covered by the pipeline's pre-roll clip on the A50, checklist item 4)_
+- [x] **Step 6: Commit** with `git commit -m "feat(native): clip files, timestamp rebase, MP4 writer"` (after `git add`).
 
 ---
 
@@ -312,7 +312,7 @@ Clip id: "yyyyMMdd-HHmmss" (local time), with suffix "-2", "-3"… on collision.
   ```
   `rotationDegrees` comes from `ImageProxy.imageInfo.rotationDegrees`. `frameW` and `frameH` are post-rotation.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `letterboxMatchesTsCore`: 640×480 at 320 gives `(0.5, 0, 40)`, matching plan 1 Task 3.
   - `decodeEnd2EndSameVectorsAsTs`: copy the 5 cases from plan 1 Task 3 verbatim (bag row, threshold drop, unknown class, clamping, padding-only).
   - `decodeRawPicksBestClassAndNms`: two overlapping person anchors (IoU 0.8) keep the higher score only. A trash_bag anchor overlapping a person anchor is kept, because NMS is class-wise.
@@ -321,10 +321,10 @@ Clip id: "yyyyMMdd-HHmmss" (local time), with suffix "-2", "-3"… on collision.
   - `letterboxRoundTrip`: a frame-space point mapped to input space and back is within 1e-4.
   - `rotation90SwapsDims`.
   - `rateLimiter5Hz`: 100 calls over 1000 ms evenly spaced gives exactly 5 trues.
-- [ ] **Step 2: Run** the tests. Expected: FAIL.
-- [ ] **Step 3: Implement** the code. `decodeRaw`: per anchor, take the best class score; drop it if below `minScore[cls]`; convert cx,cy,w,h → xyxy; if the manifest's `box_units` is `normalized`, multiply by the input size; unmap via the letterbox; normalise and clamp; then greedy class-wise NMS at `nmsIou`.
-- [ ] **Step 4: Run** the tests. Expected: PASS.
-- [ ] **Step 5: Commit** with `git commit -m "feat(native): YOLO pre/post-processing for end2end and raw layouts"` (after `git add`).
+- [x] **Step 2: Run** the tests. Expected: FAIL.
+- [x] **Step 3: Implement** the code. `decodeRaw`: per anchor, take the best class score; drop it if below `minScore[cls]`; convert cx,cy,w,h → xyxy; if the manifest's `box_units` is `normalized`, multiply by the input size; unmap via the letterbox; normalise and clamp; then greedy class-wise NMS at `nmsIou`.
+- [x] **Step 4: Run** the tests. Expected: PASS.
+- [x] **Step 5: Commit** with `git commit -m "feat(native): YOLO pre/post-processing for end2end and raw layouts"` (after `git add`).
 
 ---
 
@@ -355,7 +355,7 @@ Clip id: "yyyyMMdd-HHmmss" (local time), with suffix "-2", "-3"… on collision.
 - Dashboard route `GET /{path...}`: try `path`, then `path + ".html"`, then `path + "/index.html"`; an empty path is `index.html`. The content type comes from `ContentType.defaultForFilePath`. `/api/*`, `/ws` and `/stream.mjpeg` take precedence.
 - MJPEG: `respondBytesWriter(ContentType.parse("multipart/x-mixed-replace; boundary=frame"))`. Each frame is `--frame\r\nContent-Type: image/jpeg\r\nContent-Length: N\r\n\r\n<bytes>\r\n`.
 
-- [ ] **Step 1: Write the failing tests**, using `testApplication { application { unmaskModule(fakes…) } }`:
+- [x] **Step 1: Write the failing tests**, using `testApplication { application { unmaskModule(fakes…) } }`:
   - `statusReturnsProviderJson`.
   - `settingsGetReturnsCurrent`.
   - `settingsPutOkReturns200`, `settingsPutInvalidReturns400WithErrors`, `settingsPutTimesOutWith503`: the fake returns `Timeout`, and the body is `{"errors":["app not responding"]}`.
@@ -366,10 +366,10 @@ Clip id: "yyyyMMdd-HHmmss" (local time), with suffix "-2", "-3"… on collision.
   - `mjpegFirstPartWellFormed`: read until the second boundary and check the headers and JPEG magic `FF D8`.
   - `mjpegClientDisconnectDoesNotBreakNextClient`: client 1 cancels after one part, then client 2 receives a part.
   - `storageGuardDeletesOldestUntilFloor`, `storageGuardSkipsActiveClip`, `storageGuardNoopWhenEnoughSpace`.
-- [ ] **Step 2: Run** the tests. Expected: FAIL.
-- [ ] **Step 3: Implement** the code. The settings `requestPatch` timeout lives in the gateway implementation (Task 11, 2000 ms). `Timeout` maps to 503.
-- [ ] **Step 4: Run** the tests. Expected: PASS.
-- [ ] **Step 5: Commit** with `git commit -m "feat(native): Ktor LAN server routes, MJPEG, WS, storage guard"` (after `git add`).
+- [x] **Step 2: Run** the tests. Expected: FAIL.
+- [x] **Step 3: Implement** the code. The settings `requestPatch` timeout lives in the gateway implementation (Task 11, 2000 ms). `Timeout` maps to 503.
+- [x] **Step 4: Run** the tests. Expected: PASS.
+- [x] **Step 5: Commit** with `git commit -m "feat(native): Ktor LAN server routes, MJPEG, WS, storage guard"` (after `git add`).
 
 ---
 
@@ -406,8 +406,8 @@ Data flow:
 - **`finishClip`:** keep or discard, a thumbnail at 50% via `MediaMetadataRetriever`, then the storage guard runs.
 - **Preview JPEG:** produced only while an MJPEG client is connected (`subscriptionCount > 0`), at 3 fps, using `YuvImage.compressToJpeg` quality 70.
 
-- [ ] **Step 1:** Implement it. Run the existing JVM tests. Expected: still PASS.
-- [ ] **Step 2:** Write `docs/device-checklist.md`. Each item gets a checkbox and an expected result:
+- [x] **Step 1:** Implement it. Run the existing JVM tests. Expected: still PASS.
+- [x] **Step 2:** Write `docs/device-checklist.md`. Each item gets a checkbox and an expected result:
   1. Permissions granted, and the notification shows "Monitoring".
   2. `curl http://<phone-ip>:8080/api/status` returns `state: "running"`.
   3. `/stream.mjpeg` opens in a PC browser.
@@ -415,9 +415,9 @@ Data flow:
   5. `finishClip(false)` leaves no file in `files/clips/`.
   6. Screen off for 10 min: `/api/status` stays reachable, **and capture keeps running**: the analysis fps and the detection rate after 10 min are > 0 and within 20 % of the screen-on values (the camera must be bound to the service's `LifecycleOwner`, not the activity; no spike covered this — review finding, 2026-12-02).
   7. 1 h run: record the temperature into the checklist.
-- [ ] **Step 3:** Run the checklist on the A50 (items 1–6) and tick it in the file.
+- [x] **Step 3:** Run the checklist on the A50 (items 1–6) and tick it in the file.
   - Patterns to keep from the Task 1–5 review: `start()` releases partial state on failure; the module's `OnDestroy` stops everything it started; `startForeground` failures are caught (no app crash); models are created and run on the same thread; notifications are optional when asking for permissions; ship a monochrome small-icon drawable.
-- [ ] **Step 4:** Commit with `git commit -m "feat(native): pipeline service and JS bridge"` (after `git add`).
+- [x] **Step 4:** Commit with `git commit -m "feat(native): pipeline service and JS bridge"` (after `git add`).
 
 ---
 
@@ -443,7 +443,7 @@ Data flow:
       // applySettingsPatch → resolveSettingsRequest(ok/errors) → on ok applySettingsJson; returns the new current
   ```
 
-- [ ] **Step 1: Write failing tests** with a fake `PipelineNative` that records calls:
+- [x] **Step 1: Write failing tests** with a fake `PipelineNative` that records calls:
   - `runnerStartsAndKeepsClip`: replay plan 1's "person leaves a bag" frames as native events. The calls are `startClip(true)`, then `finishClip(true, 'new_bag')`, and phases are reported `recording`, `tail`, `idle`.
   - `runnerIgnoresMalformedEvent`: an event with no `detections` makes no calls and doesn't throw.
   - `settingsRequestValid`: the response is `{"ok":true,…}` and `applySettingsJson` is called once.
@@ -451,14 +451,14 @@ Data flow:
   - `settingsRequestBadJson`: `patchJson: "{"` gets an errors response.
   - `loadSettingsFirstRun`: `null` gives `DEFAULT_SETTINGS`, and `applySettingsJson` is called.
   - `loadSettingsCorrupt`: a corrupt stored value gives defaults.
-- [ ] **Step 2: Run** `npx jest src/pipeline`. Expected: FAIL.
-- [ ] **Step 3: Implement** `src/pipeline/*` and `src/core/api/types.ts`.
-- [ ] **Step 4: Run** the tests. Expected: PASS.
-- [ ] **Step 5: Build the monitoring screen** (`index.tsx`, native): state, phase, fps, temperature, and the dashboard URL `http://<ip>:8080` from `expo-network` `getIpAddressAsync()`. Start and Stop buttons. `useKeepAwake()` while running, and a "Dim screen" toggle via `expo-brightness` (set 0.05 and restore).
-- [ ] **Step 6:** Run `npx jest && npx expo lint && npx tsc --noEmit`. Expected: clean.
-- [ ] **Step 7: Device check:** a real walk-through. Walk in with a bag and leave it: the clip is kept. Walk through carrying the bag: nothing is kept. Record both in `docs/device-checklist.md`.
-- [ ] **Step 8:** Update the feature map: "Camera + recording pipeline", "On-device detection", "Event engine" (on the device) and "Recordings" (API) → done.
-- [ ] **Step 9: Commit** with `git commit -m "feat: JS engine runner, settings bridge, monitoring screen"` (after `git add`).
+- [x] **Step 2: Run** `npx jest src/pipeline`. Expected: FAIL.
+- [x] **Step 3: Implement** `src/pipeline/*` and `src/core/api/types.ts`.
+- [x] **Step 4: Run** the tests. Expected: PASS.
+- [x] **Step 5: Build the monitoring screen** (`index.tsx`, native): state, phase, fps, temperature, and the dashboard URL `http://<ip>:8080` from `expo-network` `getIpAddressAsync()`. Start and Stop buttons. `useKeepAwake()` while running, and a "Dim screen" toggle via `expo-brightness` (set 0.05 and restore).
+- [x] **Step 6:** Run `npx jest && npx expo lint && npx tsc --noEmit`. Expected: clean.
+- [ ] **Step 7: Device check:** a real walk-through. Walk in with a bag and leave it: the clip is kept. Walk through carrying the bag: nothing is kept. Record both in `docs/device-checklist.md`. _(deferred by the user to the trained model: the COCO probe model barely detects bags; see docs/device-checklist.md)_
+- [x] **Step 8:** Update the feature map: "Camera + recording pipeline", "On-device detection", "Event engine" (on the device) and "Recordings" (API) → done.
+- [x] **Step 9: Commit** with `git commit -m "feat: JS engine runner, settings bridge, monitoring screen"` (after `git add`).
 
 ---
 
@@ -472,7 +472,7 @@ Data flow:
 **Interfaces:**
 - Produces: `build-dashboard.mjs` copies `dist/` into `…/assets/dashboard/`, excluding `models/` and `ort/` (those are web-test-mode files). It exits non-zero if `dist/index.html` is missing.
 
-- [ ] **Step 1:** Write `scripts/build-dashboard.test.mjs`, run with `node --test`: on a temp `dist/` containing `index.html`, `live.html`, `models/x.onnx` and `ort/y.wasm`, the copy contains the first two only.
-- [ ] **Step 2:** Run `node --test scripts/`. Expected: FAIL, then implement, then PASS.
-- [ ] **Step 3:** Run device checklist item 7 (1 h at the window, release build). Record the temperature and storage use.
-- [ ] **Step 4:** Commit with `git commit -m "feat: dashboard packaging into APK assets"` (after `git add`).
+- [x] **Step 1:** Write `scripts/build-dashboard.test.mjs`, run with `node --test`: on a temp `dist/` containing `index.html`, `live.html`, `models/x.onnx` and `ort/y.wasm`, the copy contains the first two only.
+- [x] **Step 2:** Run `node --test scripts/`. Expected: FAIL, then implement, then PASS.
+- [ ] **Step 3:** Run device checklist item 7 (1 h at the window, release build). Record the temperature and storage use. _(running at the desk on USB, the user's choice; result in docs/device-checklist.md)_
+- [x] **Step 4:** Commit with `git commit -m "feat: dashboard packaging into APK assets"` (after `git add`).
