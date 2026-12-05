@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- Dev viewer until the dashboard (web plan) exists: live MJPEG with detection boxes from /ws.
+     Open in a PC browser: live-viewer.html?phone=192.168.0.5 -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Unmask live viewer</title>
+<style>
+  body { font-family: sans-serif; background: #111; color: #eee; margin: 1rem; }
+  #wrap { position: relative; display: inline-block; }
+  #img { display: block; max-height: 85vh; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #info { margin: .5rem 0; font-family: monospace; }
+</style>
+</head>
+<body>
+<div id="info">connecting…</div>
+<div id="wrap"><img id="img" alt="live" /><canvas id="cv"></canvas></div>
+<script>
+  const phone = new URLSearchParams(location.search).get('phone') ?? '192.168.0.5';
+  const base = `${phone}:8080`;
+  const img = document.getElementById('img'), cv = document.getElementById('cv'), info = document.getElementById('info');
+  img.src = `http://${base}/stream.mjpeg`;
+  const colors = { person: '#22c55e', trash_bag: '#f97316' };
+  let phase = '?', dets = [], hz = 0, n = 0;
+  setInterval(() => { hz = n; n = 0; }, 1000);
+  function draw() {
+    cv.width = img.clientWidth; cv.height = img.clientHeight;
+    const g = cv.getContext('2d');
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.lineWidth = 3; g.font = 'bold 16px sans-serif';
+    for (const d of dets) {
+      const x = d.box.x1 * cv.width, y = d.box.y1 * cv.height;
+      const w = (d.box.x2 - d.box.x1) * cv.width, h = (d.box.y2 - d.box.y1) * cv.height;
+      const c = colors[d.cls] ?? '#38bdf8';
+      g.strokeStyle = c; g.strokeRect(x, y, w, h);
+      const label = `${d.cls} ${(d.score * 100).toFixed(0)}%`;
+      const tw = g.measureText(label).width + 8;
+      g.fillStyle = c; g.fillRect(x, Math.max(0, y - 20), tw, 20);
+      g.fillStyle = '#000'; g.fillText(label, x + 4, Math.max(15, y - 5));
+    }
+    info.textContent = `phase: ${phase} · detections: ${dets.length} · ${hz} msg/s`;
+  }
+  function connect() {
+    const ws = new WebSocket(`ws://${base}/ws`);
+    ws.onmessage = (m) => {
+      const d = JSON.parse(m.data);
+      if (d.type === 'detections') { dets = d.detections; n++; }
+      else if (d.type === 'engine') phase = d.phase;
+      else if (d.type === 'status') phase = d.phase ?? phase;
+      draw();
+    };
+    ws.onclose = () => { info.textContent = 'disconnected, retrying…'; setTimeout(connect, 2000); };
+  }
+  img.onload = draw;
+  connect();
+</script>
+</body>
+</html>

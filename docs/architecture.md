@@ -78,9 +78,10 @@ Decided with the user; items marked _(builder call)_ are defaults I chose that c
   last person leaves.
 - **Clip bounds:** [pre-roll, if enabled] + time in the area + `tail` (_builder call_,
   default 5 s) after the decision. The total is capped at `maxClipLength` (default 60 s).
-  If the cap is hit while people are still in the area, the clip is kept _(builder call:
-  someone lingering at the door counts as suspicious)_. That clip ends and the next one
-  starts at once.
+  When the cap is hit, the clip is kept only if a new bag (one not in the snapshot) was
+  seen during it, even briefly; otherwise it is discarded (user decision 2026-12-04: on the
+  A50, someone staying in view produced a kept 60 s clip every minute). If people are still
+  in the area, the next clip starts at once.
 - **"In the area":** the bottom-centre point of the bounding box (the feet / where the
   bag rests) is inside the user's area _(builder call)_, edges included.
 - **The area** is an axis-aligned rectangle in normalised coordinates. It defaults to the
@@ -136,11 +137,19 @@ Scaffolded with `create-expo-module --local`. Responsibilities:
   is used for inference and the preview. CameraX guarantees PRIV + YUV at preview size on
   every hardware level. The A50's actual level must be checked in Spike S1. The phone
   screen shows no camera preview, which saves power.
+  **S1 (A50, 2026-12-04):** back camera level `LIMITED`; Preview 1280×720 + analysis
+  640×480 `YUV_420_888` bind together, 14.7 fps each, with H.264 + AAC running. No fallback
+  needed.
 - **Encoder + ring buffer:** MediaCodec H.264 using the hardware encoder. When pre-roll is
   on, the encoder runs all the time and encoded samples (not raw frames) go into a
   time-bounded ring buffer that always starts at a keyframe. Estimate at 2 Mbit/s: about
   2.5 MB of RAM for 10 s. When pre-roll is off, the encoder starts on `startClip`.
   Pattern: Grafika `CircularEncoder`.
+  **S4 outcome (A50, 2026-12-04): pre-roll stays on by default.** 60 min with the encoders
+  always on vs 60 min without (release build, inference 5 Hz on GPU, on USB at a desk): battery
+  max 26.8 °C in both, so the rule (max ≤ 45 °C and ≤ 5 °C above the encoders-off run) passes
+  with a wide margin. The encoders cost ~28 % of one core in total (app +11, codec services +13,
+  camera +5; the A50 has 8 cores). Details: `docs/spikes/S4.md`.
 - **Audio:** AudioRecord (mono, 44.1 kHz _(builder call)_) → MediaCodec AAC-LC
   (~64 kbit/s). Audio samples go into the same time-bounded ring buffer as video (about
   80 KB for 10 s). Needs the `RECORD_AUDIO` permission and the foreground service type
@@ -165,6 +174,11 @@ Scaffolded with `create-expo-module --local`. Responsibilities:
     - `end2end` `(1, N, 6)`: NMS-free, no NMS step.
     - `raw` `(1, 4+nc, anchors)`: class-wise NMS.
   - **Layout detection:** the layout is read from the model manifest written by `ml/`.
+  - **S2 choice (A50, 2026-12-04): `w8a32`, input 320, GPU.** Benchmark p95 29 ms,
+    sustained at 5 Hz p95 42 ms for 10 min, battery 25 → 26 °C. The GPU is 4–7× faster than
+    the CPU (best CPU: static INT8 at 320, p95 111 ms). GPU init takes ~3 s (shader
+    compilation): load once at start, off the main thread. 416 on GPU also fits (p95 59 ms
+    sustained) if small bags need it; that is a model/config change. Details: `docs/spikes/S2.md`.
 - **Preview frames:** the latest YUV frame is compressed to JPEG at a low rate (about
   2–5 fps) only while a dashboard client is connected.
 - **HTTP server:** Ktor server CIO **3.3.3** on port 8080 _(builder call)_.
@@ -186,7 +200,8 @@ Scaffolded with `create-expo-module --local`. Responsibilities:
     duplicated), `finishClip(keep, reason)`, `getSettingsJson()`,
     `applySettingsJson(json)`, `resolveSettingsRequest(id, json)`,
     `reportEnginePhase(phase, t)` and `getStatusJson()`.
-  - Events: `onDetections`, `onStatus`, `onSettingsRequest`.
+  - Events: `onDetections`, `onStatus`, `onSettingsRequest`, plus `onHeartbeat` (kept
+    from Spike S3).
 - **Settings flow:** `PUT /api/settings` is forwarded to JS as `onSettingsRequest`.
   1. JS validates it with the shared Zod schema and answers with
      `resolveSettingsRequest`.
@@ -216,6 +231,11 @@ at the window permanently anyway); otherwise run the JS engine in a headless con
 last resort, port the engine to Kotlin, keeping the TS tests as the specification. This is
 verified in Spike S3.
 
+**S3 outcome (A50, 2026-12-04): no mitigation needed.** Under the foreground service, 1 s
+native → JS heartbeats (acked from JS) arrived 100 % with the screen off (Doze, 628/628, max
+16 ms), in the background (627/627) and in the foreground (626/626), 10 min each, release
+build. Not yet covered: hours-long Doze (Task 13's 1-hour run) and the real per-frame JS load.
+
 ### 6.3 LAN API (served by the phone)
 
 | Method  | Path             | Purpose                                                           |
@@ -229,11 +249,42 @@ verified in Spike S3.
 | GET     | `/stream.mjpeg`  | Live preview (MJPEG)                                              |
 | WS      | `/ws`            | Live detections + engine state (for drawing overlays client-side) |
 
-Also: `GET /api/clips/:id/thumbnail.jpg`. The exact JSON shapes go in §6.3.1, which plan 2
-Task 6 adds after the spikes.
+Also: `GET /api/clips/:id/thumbnail.jpg`. The exact JSON shapes are in §6.3.1 (added by the
+native plan, Task 6, after the spikes).
+
+#### 6.3.1 JSON contract
+
+```
+GET  /api/status   → { state: "stopped"|"running"|"error", phase: "idle"|"recording"|"deciding"|"tail"|null,
+                       fps: number, inferenceMs: number, batteryTempC: number|null, thermalStatus: number|null,
+                       freeBytes: number, storageWarning: boolean, preRollActive: boolean, uptimeS: number, error?: string }
+GET  /api/cameras  → { cameras: [{ id: string, facing: "back"|"front"|"external", focalMm: number|null,
+                                   autofocus: boolean, isDefault: boolean, active: boolean }] }
+                     (the cameras the app can open; Settings.cameraId picks one, null = the default back camera;
+                      changing it rebinds the camera inside
+                      the running service; a recording clip is kept as "stopped" and the engine restarts idle.
+                      If the new camera fails to start, the previous one is used again: state stays "running"
+                      with `error` set (cleared by the next successful switch), and that id is not retried
+                      until cameraId changes. state "error" means no camera works: set cameraId to another camera (or null), then Stop and Start. Added 2026-12-04: the A50's back camera can't focus.)
+GET  /api/settings → Settings (src/core/settings schema)
+PUT  /api/settings   body: partial patch → 200 Settings | 400 { errors: string[] } | 503 { errors: ["app not responding"] }
+GET  /api/clips    → { clips: [{ id: string, startedAt: number, durationMs: number, sizeBytes: number,
+                                 reason: "new_bag"|"no_new_bag"|"max_length"|"stopped", thumbnailUrl: string }] }  newest first
+GET  /api/clips/:id            → video/mp4, Content-Disposition: attachment; filename="<id>.mp4"   | 404
+GET  /api/clips/:id/thumbnail.jpg → image/jpeg | 404
+DELETE /api/clips/:id          → 204 | 404
+GET  /stream.mjpeg → multipart/x-mixed-replace; boundary=frame   (each part: Content-Type: image/jpeg)
+WS   /ws  text frames: { type: "detections", t, frameWidth, frameHeight, detections: [{ cls, score, box: {x1,y1,x2,y2} }] }
+                       { type: "engine", t, phase }
+                       { type: "status", ...status }   every 2 s
+CORS: any origin, methods GET PUT DELETE (LAN only, no auth, by spec).
+Clip id: "yyyyMMdd-HHmmss" (local time), with suffix "-2", "-3"… on collision.
+```
 
 Storage guard _(builder call)_: when free space drops below 1 GB, the oldest clips are
-deleted first, and the dashboard shows a warning. A clip being written is never deleted.
+deleted first, and the dashboard shows a warning. A clip being written is never deleted, nor
+the clip just kept (the newest evidence survives even when 1 GB can't be reached). Unfinished
+`.part` files left by a crash are deleted at pipeline start.
 
 ### 6.4 Dashboard + web test mode (one Expo web bundle)
 

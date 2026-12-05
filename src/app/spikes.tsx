@@ -14,8 +14,8 @@ const S2_MODELS = [320, 416].flatMap((imgsz) =>
 const S2_ACCELERATORS: Accelerator[] = ['CPU', 'GPU'];
 const S2_RUNS = 200;
 const S2_SUSTAINED_HZ = 5;
-// Spike S4 model: the S2 choice (provisional until the A50 runs: probe-320 CPU, see docs/spikes/S2.md).
-const S4_MODEL = { file: 'probe-320.tflite', imgsz: 320, accelerator: 'CPU' as Accelerator };
+// Spike S4 model: the S2 choice on the A50 (probe-320-w8a32 GPU, see docs/spikes/S2.md).
+const S4_MODEL = { file: 'probe-320-w8a32.tflite', imgsz: 320, accelerator: 'GPU' as Accelerator };
 
 function readDeviceInfo(): string {
   try {
@@ -53,6 +53,13 @@ async function runS1() {
   const permission = await UnmaskPipeline.requestCapturePermissionsAsync();
   if (!permission.granted) throw new Error(`permissions not granted (${permission.status})`);
   return UnmaskPipeline.runCameraSpike(10);
+}
+
+// Task 8 Step 5: 15 s of capture through a 10 s ring buffer → files/spikes/ring.mp4.
+async function runRingClip() {
+  const permission = await UnmaskPipeline.requestCapturePermissionsAsync();
+  if (!permission.granted) throw new Error(`permissions not granted (${permission.status})`);
+  return UnmaskPipeline.runRingClipSpike(15, 10);
 }
 
 async function runS2All() {
@@ -126,6 +133,14 @@ async function stopS4() {
   return result;
 }
 
+// Task 11 device checklist: drive the monitoring pipeline by hand.
+async function pipelineStart() {
+  const { granted } = await UnmaskPipeline.requestPermissions();
+  if (!granted) throw new Error('camera/microphone permission not granted');
+  await UnmaskPipeline.start();
+  return JSON.parse(UnmaskPipeline.getStatusJson());
+}
+
 export default function SpikesScreen() {
   const [deviceInfo] = useState(readDeviceInfo);
   return (
@@ -135,6 +150,7 @@ export default function SpikesScreen() {
         {deviceInfo}
       </Text>
       <Spike title="S1 camera 10 s" run={runS1} />
+      <Spike title="Ring clip 15 s" run={runRingClip} />
       <Spike title="S2 benchmark all" run={runS2All} />
       <S2Sustained />
       <Spike title="S3 heartbeat start" run={startS3} />
@@ -142,12 +158,29 @@ export default function SpikesScreen() {
       <Spike title="S4 soak start encoders on" run={() => startS4(true)} />
       <Spike title="S4 soak start encoders off" run={() => startS4(false)} />
       <Spike title="S4 soak stop" run={stopS4} />
+      <Text style={styles.heading}>Pipeline (Task 11)</Text>
+      <Spike title="Pipeline start" run={pipelineStart} />
+      <Spike title="Pipeline status" run={async () => JSON.parse(UnmaskPipeline.getStatusJson())} />
+      <Spike title="Clip start" run={async () => UnmaskPipeline.startClip(true)} />
+      <Spike title="Clip keep" run={async () => UnmaskPipeline.finishClip(true, 'new_bag')} />
+      <Spike title="Clip discard" run={async () => UnmaskPipeline.finishClip(false, 'no_new_bag')} />
+      <Spike title="Pipeline stop" run={async () => UnmaskPipeline.stop()} />
+      <Text style={styles.heading}>Cameras</Text>
+      <Spike
+        title="Probe cameras"
+        run={async () => {
+          const r = await UnmaskPipeline.probeCameras();
+          console.log('[CAMS]', JSON.stringify(r));
+          return r;
+        }}
+      />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 8 },
+  // Room below the last buttons: on 3-button-nav phones (A50) they sat under the navigation bar.
+  container: { padding: 16, paddingBottom: 240, gap: 8 },
   heading: { fontSize: 18, fontWeight: '600' },
   section: { gap: 8, marginTop: 16 },
   mono: { fontFamily: 'monospace' },

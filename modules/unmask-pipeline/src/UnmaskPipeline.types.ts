@@ -86,6 +86,25 @@ export type HeartbeatSummary = {
   serviceError: string | null;
 };
 
+/** Boxes are normalised 0–1 in the upright (post-rotation) frame. */
+export type NativeDetection = { cls: string; score: number; x1: number; y1: number; x2: number; y2: number };
+
+export type NativeDetectionsEvent = {
+  /** SystemClock.elapsedRealtime() ms (the engine clock). */
+  t: number;
+  frameWidth: number;
+  frameHeight: number;
+  detections: NativeDetection[];
+};
+
+/** Spec §6.3.1 status fields (also `getStatusJson()`). Task 12 types them in src/core/api. */
+export type NativeStatusEvent = Record<string, unknown>;
+
+export type SettingsRequestEvent = { requestId: string; patchJson: string };
+
 export type UnmaskPipelineModuleEvents = {
   onHeartbeat: (event: HeartbeatEvent) => void;
+  onDetections: (event: NativeDetectionsEvent) => void;
+  onStatus: (event: NativeStatusEvent) => void;
+  onSettingsRequest: (event: SettingsRequestEvent) => void;
 };

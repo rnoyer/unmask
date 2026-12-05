@@ -37,7 +37,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import expo.modules.unmaskpipeline.android.media.Mp4ClipWriter
 import expo.modules.unmaskpipeline.core.eventRateHz
+import expo.modules.unmaskpipeline.core.media.EncodedSample
+import expo.modules.unmaskpipeline.core.media.SampleRingBuffer
+import expo.modules.unmaskpipeline.core.media.Track
+import expo.modules.unmaskpipeline.core.media.rebase
 
 /**
  * Spike S1 (native plan Task 2). Binds CameraX Preview (whose surface is an H.264 encoder's input)
@@ -56,6 +61,11 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
     val mux: Boolean = true,
     /** Called on the analysis thread for each frame, before the frame is closed. */
     val analyzer: ((ImageProxy) -> Unit)? = null,
+    /**
+     * Native plan Task 8 Step 5: encoder output goes to this ring buffer (spike clock alignment),
+     * and [stop] writes its snapshot to files/spikes/ring.mp4 through Mp4ClipWriter.
+     */
+    val ring: SampleRingBuffer? = null,
   )
 
   data class Result(
@@ -116,8 +126,8 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
   private var videoBase: Pair<Long, Long>? = null
   private var audioBase: Pair<Long, Long>? = null
 
-  suspend fun run(durationS: Int): Result {
-    start(Options())
+  suspend fun run(durationS: Int, options: Options = Options()): Result {
+    start(options)
     delay(durationS * 1000L)
     return stop()
   }
@@ -134,7 +144,9 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
 
   private suspend fun startInternal(options: Options) {
     this.options = options
-    if (options.mux) {
+    if (options.ring != null) {
+      outFile = File(File(context.filesDir, "spikes").apply { mkdirs() }, "ring.mp4").apply { delete() }
+    } else if (options.mux) {
       val outDir = File(context.filesDir, "spikes").apply { mkdirs() }
       val file = File(outDir, "s1.mp4").apply { delete() }
       outFile = file
@@ -239,6 +251,7 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
       muxer?.release()
       muxer = null
     }
+    options.ring?.let { writeRingClip(it) }
     val videoFps = synchronized(muxerLock) { eventRateHz(videoSamples.get(), firstVideoMs, lastVideoMs) }
     return Result(
       file = outFile?.absolutePath ?: "", width = videoSize.width, height = videoSize.height,
@@ -313,6 +326,22 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
 
   private fun writeSample(isVideo: Boolean, buffer: java.nio.ByteBuffer, info: MediaCodec.BufferInfo, isKey: Boolean) {
     synchronized(muxerLock) {
+      options.ring?.let { ring ->
+        if (videoFormat == null || audioFormat == null) return // formats first, as the muxer path
+        val nowUs = System.nanoTime() / 1000
+        val base = if (isVideo) {
+          videoBase ?: (info.presentationTimeUs to nowUs).also { videoBase = it }
+        } else {
+          audioBase ?: (info.presentationTimeUs to nowUs).also { audioBase = it }
+        }
+        val pts = info.presentationTimeUs - base.first + (base.second - sessionStartUs)
+        val bytes = ByteArray(info.size)
+        buffer.position(info.offset)
+        buffer.get(bytes)
+        ring.add(EncodedSample(if (isVideo) Track.VIDEO else Track.AUDIO, pts, isVideo && isKey || !isVideo, bytes))
+        if (isVideo) countVideoSample() else audioSamples.incrementAndGet()
+        return
+      }
       if (muxer == null && !options.mux) {
         // Discard mode (S4): the encoders run, output is only counted.
         if (isVideo) countVideoSample() else audioSamples.incrementAndGet()
@@ -334,6 +363,29 @@ class CameraSpike(private val context: Context, private val owner: LifecycleOwne
       muxer?.writeSampleData(if (isVideo) videoTrack else audioTrack, buffer, out)
       if (isVideo) countVideoSample() else audioSamples.incrementAndGet()
     }
+  }
+
+  /** Snapshot → rebase on its first keyframe → Mp4ClipWriter. Logged as `UnmaskS1: ring clip …`. */
+  private fun writeRingClip(ring: SampleRingBuffer) {
+    val file = outFile ?: return
+    val snapshot = ring.snapshot()
+    val video = synchronized(muxerLock) { videoFormat }
+    val audio = synchronized(muxerLock) { audioFormat }
+    if (snapshot.isEmpty() || video == null) {
+      Log.w(tag, "ring clip: nothing to write (samples=${snapshot.size})")
+      return
+    }
+    val startUs = snapshot.first().ptsUs
+    val samples = rebase(snapshot, startUs)
+    val writer = Mp4ClipWriter(file, video, audio, rotationDegrees)
+    samples.forEach(writer::write)
+    val ok = writer.close()
+    val videoSpanUs = samples.last { it.track == Track.VIDEO }.ptsUs
+    Log.i(
+      tag,
+      "ring clip ok=$ok samples=${samples.size} written=${writer.writtenSamples} dropped=${writer.droppedSamples} " +
+        "videoSpanS=${videoSpanUs / 1e6} ringBytes=${ring.sizeBytes} file=${file.length()}",
+    )
   }
 
   /** Call with [muxerLock] held. */

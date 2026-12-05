@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.camera.core.ImageProxy
 import androidx.lifecycle.LifecycleOwner
 import expo.modules.unmaskpipeline.core.cpuPercent
+import expo.modules.unmaskpipeline.core.detect.RateLimiter
 import expo.modules.unmaskpipeline.core.InFlightGuard
 import expo.modules.unmaskpipeline.core.cpuTicksFromProcStat
 import expo.modules.unmaskpipeline.core.eventRateHz
@@ -39,7 +40,8 @@ class SoakSpike(
   @Volatile private var firstInferenceMs = 0L
   @Volatile private var lastInferenceAtMs = 0L
   private val input = FloatArray(3 * inputSize * inputSize)
-  private var lastInferenceMs = 0L
+  // Cadence-based: "≥ 200 ms since the last run" fired every 4th frame at 16 fps (4 Hz, A50).
+  private val limiter = RateLimiter(5)
   @Volatile private var inferences = 0
   @Volatile private var inferenceError: String? = null
 
@@ -93,9 +95,7 @@ class SoakSpike(
   }
 
   private fun onFrame(image: ImageProxy) {
-    val now = SystemClock.elapsedRealtime()
-    if (now - lastInferenceMs < 200) return // 5 Hz
-    lastInferenceMs = now
+    if (!limiter.shouldRun(SystemClock.elapsedRealtime())) return
     try {
       modelGuard.run {
         val model = loaded ?: return@run

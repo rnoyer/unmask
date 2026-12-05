@@ -20,6 +20,13 @@ export const settingsSchema = z
     iouThreshold: z.number().min(0.05).max(0.95),
     minScore: z.strictObject({ person: unit, trash_bag: unit }),
     inferenceRate: z.number().int().min(1).max(15),
+    // Phone camera (Camera2 id from GET /api/cameras); null = the default back camera. Missing in
+    // settings saved before it existed, hence the default. Ignored by the web test mode.
+    cameraId: z
+      .string()
+      .regex(/^[0-9A-Za-z_]{1,32}$/, 'must be a camera id from /api/cameras')
+      .nullable()
+      .default(null),
   })
   .superRefine((s, ctx) => {
     // A normal visit (confirm, leave, one bagStable decision) must fit inside
@@ -49,6 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
   iouThreshold: 0.3,
   minScore: { person: 0.5, trash_bag: 0.4 },
   inferenceRate: 5,
+  cameraId: null,
 };
 
 /** Errors are formatted as "path: message". */
